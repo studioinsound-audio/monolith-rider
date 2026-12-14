@@ -1,0 +1,224 @@
+#include "PluginState.h"
+#include <cmath>
+
+namespace obelisk::state
+{
+const std::vector<FactoryPreset>& getFactoryPresets()
+{
+    static const std::vector<FactoryPreset> presets = {
+        { "LEAD VOCAL - STUDIO", -21.0f, -48.0f, 52.0f, 100.0f, 40.0f,  0.0f, 0.0f,  6.0f, -6.0f, 0.0f, 80.0f, 14000.0f, 20.0f, 1, 0, 0, 0 },
+        { "LIVE STAGE VOCAL (0MS)", -20.0f, -40.0f, 62.0f, 100.0f, 45.0f, 4.0f, 0.0f, 6.0f, -6.0f, 0.0f, 140.0f, 11000.0f, 25.0f, 0, 0, 0, 1 },
+        { "PODCAST & DIALOG", -22.0f, -50.0f, 42.0f, 100.0f, 55.0f,  0.0f, 0.0f,  9.0f, -6.0f, 0.0f, 100.0f, 10000.0f, 20.0f, 1, 0, 0, 1 },
+        { "GENTLE PHRASE RIDE", -21.0f, -46.0f, 22.0f,  75.0f, 35.0f,  0.0f, 0.0f,  4.5f, -4.5f, 0.0f, 70.0f, 15000.0f, 15.0f, 1, 0, 0, 0 },
+        { "BASS CONSISTENCY", -18.0f, -45.0f, 58.0f, 100.0f, 10.0f,  0.0f, 0.0f,  6.0f, -6.0f, 0.0f, 35.0f, 2200.0f, 20.0f, 1, 0, 0, 1 },
+        { "SIDECHAIN MIX FOLLOW", -21.0f, -46.0f, 50.0f, 100.0f, 40.0f, 7.5f, 0.0f, 8.0f, -4.0f, 0.0f, 80.0f, 14000.0f, 18.0f, 1, 1, 0, 0 },
+        { "VOCAL DUCKING (SC)", -21.0f, -46.0f, 68.0f, 100.0f, 25.0f, 8.0f, 0.0f, 0.0f, -9.0f, 0.0f, 60.0f, 16000.0f, 65.0f, 1, 2, 1, 0 }
+    };
+    return presets;
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
+{
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> layout;
+
+    auto dbString = [](float v, int)
+    {
+        return juce::String(v, 1) + " dB";
+    };
+    auto pctString = [](float v, int)
+    {
+        return juce::String(juce::roundToInt(v)) + " %";
+    };
+    auto hzString = [](float v, int)
+    {
+        if (v >= 1000.0f)
+            return juce::String(v * 0.001f, 2) + " kHz";
+        return juce::String(juce::roundToInt(v)) + " Hz";
+    };
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::targetDb, 1 }, "Target",
+        juce::NormalisableRange<float>(-42.0f, 0.0f, 0.1f), -21.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::noiseFloorDb, 1 }, "Noise Floor",
+        juce::NormalisableRange<float>(-72.0f, -6.0f, 0.1f), -48.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::speed, 1 }, "Speed",
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 52.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::mix, 1 }, "Mix",
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 100.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::perceptual, 1 }, "Perceptual",
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 40.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::sidechainSens, 1 }, "Sidechain",
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::outputDb, 1 }, "Output",
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::riderGainDb, 1 }, "Rider Fader",
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.05f), 0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::rangeMaxDb, 1 }, "Range Max",
+        juce::NormalisableRange<float>(-11.0f, 12.0f, 0.1f), 6.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::rangeMinDb, 1 }, "Range Min",
+        juce::NormalisableRange<float>(-12.0f, 11.0f, 0.1f), -6.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::idleGainDb, 1 }, "Idle Gain",
+        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+
+    juce::NormalisableRange<float> hpRange(20.0f, 1000.0f, 1.0f);
+    hpRange.setSkewForCentre(140.0f);
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::detectorHpHz, 1 }, "Detector HP",
+        hpRange, 80.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(hzString)));
+
+    juce::NormalisableRange<float> lpRange(1000.0f, 20000.0f, 10.0f);
+    lpRange.setSkewForCentre(6000.0f);
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::detectorLpHz, 1 }, "Detector LP",
+        lpRange, 14000.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(hzString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { params::sidechainSpeed, 1 }, "Sidechain Speed",
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 20.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctString)));
+
+    layout.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { params::latencyMode, 1 }, "Latency Mode",
+        juce::StringArray { "Live 0ms", "Studio" }, 1));
+
+    layout.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { params::automationMode, 1 }, "Automation",
+        juce::StringArray { "Off", "Write", "Read" }, 0));
+
+    layout.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { params::gainDirection, 1 }, "Gain Direction",
+        juce::StringArray { "Both", "Boost Only", "Cut Only" }, 0));
+
+    layout.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { params::sidechainMode, 1 }, "Sidechain Mode",
+        juce::StringArray { "Follow", "Duck" }, 0));
+
+    layout.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { params::idleMode, 1 }, "Idle Mode",
+        juce::StringArray { "Return", "Hold", "Soft Gate" }, 0));
+
+    layout.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { params::listenMode, 1 }, "Listen",
+        juce::StringArray { "Off", "Detector", "Sidechain" }, 0));
+
+    return { layout.begin(), layout.end() };
+}
+
+void ABStateManager::initialiseFrom(juce::AudioProcessorValueTreeState& apvts)
+{
+    auto copy = apvts.copyState();
+    slots[0] = copy.createCopy();
+    slots[1] = copy.createCopy();
+    activeSlot = 0;
+    initialized = true;
+}
+
+void ABStateManager::selectSlot(int slotIndex, juce::AudioProcessorValueTreeState& apvts)
+{
+    const int targetSlot = (slotIndex == 1) ? 1 : 0;
+    if (!initialized)
+        initialiseFrom(apvts);
+
+    if (targetSlot == activeSlot)
+        return;
+
+    slots[static_cast<size_t>(activeSlot)] = apvts.copyState();
+    activeSlot = targetSlot;
+    if (slots[static_cast<size_t>(activeSlot)].isValid())
+        apvts.replaceState(slots[static_cast<size_t>(activeSlot)].createCopy());
+}
+
+void ABStateManager::copyActiveToOther(juce::AudioProcessorValueTreeState& apvts)
+{
+    if (!initialized)
+        initialiseFrom(apvts);
+
+    const int otherSlot = 1 - activeSlot;
+    slots[static_cast<size_t>(otherSlot)] = apvts.copyState();
+}
+
+void ABStateManager::snapshotToInactiveSlot(juce::AudioProcessorValueTreeState& apvts)
+{
+    copyActiveToOther(apvts);
+}
+
+AutomationBridge::~AutomationBridge()
+{
+    endGestureIfActive();
+}
+
+void AutomationBridge::attachParameter(juce::RangedAudioParameter* param) noexcept
+{
+    if (riderParam != param)
+        endGestureIfActive();
+    riderParam = param;
+}
+
+void AutomationBridge::update(dsp::AutomationMode mode, float engineGainDb)
+{
+    if (riderParam == nullptr)
+        return;
+
+    if (mode != dsp::AutomationMode::Write)
+    {
+        endGestureIfActive();
+        return;
+    }
+
+    if (!gestureActive)
+    {
+        riderParam->beginChangeGesture();
+        gestureActive = true;
+        lastSentNormalized = -1.0f;
+    }
+
+    const float clampedDb = std::clamp(engineGainDb, -12.0f, 12.0f);
+    const float norm = riderParam->convertTo0to1(clampedDb);
+    if (lastSentNormalized < 0.0f || std::abs(norm - lastSentNormalized) > 0.0005f)
+    {
+        riderParam->setValueNotifyingHost(norm);
+        lastSentNormalized = norm;
+    }
+}
+
+void AutomationBridge::endGestureIfActive() noexcept
+{
+    if (gestureActive && riderParam != nullptr)
+        riderParam->endChangeGesture();
+    gestureActive = false;
+    lastSentNormalized = -1.0f;
+}
+} // namespace obelisk::state

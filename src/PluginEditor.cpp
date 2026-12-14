@@ -1,0 +1,452 @@
+#include "PluginEditor.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace obelisk::rider
+{
+namespace
+{
+constexpr int kDefaultW = 1040;
+constexpr int kDefaultH = 585;
+constexpr float kHeaderHeight = 52.0f;
+constexpr float kCrestWidth = 240.0f;
+} // namespace
+
+MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRiderAudioProcessor& proc)
+    : AudioProcessorEditor(&proc),
+      processor(proc),
+      apvts(proc.getAPVTS()),
+      oscilloscope(proc),
+      targetKnob("TARGET", apvts, state::params::targetDb, "dB"),
+      noiseKnob("NOISE", apvts, state::params::noiseFloorDb, "dB"),
+      speedKnob("SPEED", apvts, state::params::speed, "%"),
+      mixKnob("MIX", apvts, state::params::mix, "%"),
+      perceptualKnob("PERCEPTUAL", apvts, state::params::perceptual, "%"),
+      sidechainKnob("SIDECHAIN", apvts, state::params::sidechainSens, "dB"),
+      outputKnob("OUTPUT", apvts, state::params::outputDb, "dB"),
+      advancedDrawer(proc)
+{
+    setLookAndFeel(&lookAndFeel);
+    brushedMetalTile = ui::createBrushedMetalTile(192, 192);
+
+    // Header: Presets & A/B
+    prevPresetBtn.onClick = [this]
+    {
+        const int n = processor.getNumPrograms();
+        if (n > 0)
+        {
+            processor.setCurrentProgram((processor.getCurrentProgram() - 1 + n) % n);
+            syncUiFromProcessorState();
+        }
+    };
+    nextPresetBtn.onClick = [this]
+    {
+        const int n = processor.getNumPrograms();
+        if (n > 0)
+        {
+            processor.setCurrentProgram((processor.getCurrentProgram() + 1) % n);
+            syncUiFromProcessorState();
+        }
+    };
+    presetNameBtn.onClick = [this] { openPresetMenu(); };
+
+    slotABtn.onClick = [this]
+    {
+        processor.getABManager().selectSlot(0, apvts);
+        syncUiFromProcessorState();
+    };
+    slotBBtn.onClick = [this]
+    {
+        processor.getABManager().selectSlot(1, apvts);
+        syncUiFromProcessorState();
+    };
+
+    liveModeBtn.onClick   = [this] { setChoiceParameter(state::params::latencyMode, 0); };
+    studioModeBtn.onClick = [this] { setChoiceParameter(state::params::latencyMode, 1); };
+    advDrawerBtn.onClick  = [this]
+    {
+        drawerOpen = !drawerOpen;
+        advDrawerBtn.setToggleState(drawerOpen, juce::dontSendNotification);
+        advancedDrawer.setVisible(drawerOpen);
+        if (drawerOpen)
+            advancedDrawer.syncChoiceButtons();
+        repaint();
+    };
+
+    for (auto* b : { &prevPresetBtn, &presetNameBtn, &nextPresetBtn, &slotABtn, &slotBBtn,
+                     &liveModeBtn, &studioModeBtn, &advDrawerBtn })
+        addAndMakeVisible(*b);
+
+    addAndMakeVisible(inputVu);
+    addAndMakeVisible(outputVu);
+    addAndMakeVisible(oscilloscope);
+    addAndMakeVisible(riderFader);
+
+    riderFader.onManualTouch = [this](bool touched, float db)
+    {
+        processor.setManualFaderTouch(touched, db);
+    };
+    riderFader.onManualValueEntered = [this](float db)
+    {
+        if (auto* p = apvts.getParameter(state::params::riderGainDb))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(p->convertTo0to1(db));
+            p->endChangeGesture();
+        }
+    };
+
+    for (auto* k : { &targetKnob, &noiseKnob, &speedKnob, &mixKnob, &perceptualKnob, &sidechainKnob, &outputKnob })
+        addAndMakeVisible(*k);
+
+    // Footer: Automation, Gain Direction, Sidechain Mode
+    autoOffBtn.onClick   = [this] { setChoiceParameter(state::params::automationMode, 0); };
+    autoWriteBtn.onClick = [this] { setChoiceParameter(state::params::automationMode, 1); };
+    autoReadBtn.onClick  = [this] { setChoiceParameter(state::params::automationMode, 2); };
+
+    dirBothBtn.onClick   = [this] { setChoiceParameter(state::params::gainDirection, 0); };
+    dirBoostBtn.onClick  = [this] { setChoiceParameter(state::params::gainDirection, 1); };
+    dirCutBtn.onClick    = [this] { setChoiceParameter(state::params::gainDirection, 2); };
+
+    scFollowBtn.onClick  = [this] { setChoiceParameter(state::params::sidechainMode, 0); };
+    scDuckBtn.onClick    = [this] { setChoiceParameter(state::params::sidechainMode, 1); };
+
+    for (auto* b : { &autoOffBtn, &autoWriteBtn, &autoReadBtn,
+                     &dirBothBtn, &dirBoostBtn, &dirCutBtn,
+                     &scFollowBtn, &scDuckBtn })
+        addAndMakeVisible(*b);
+
+    addChildComponent(advancedDrawer);
+
+    setResizable(true, true);
+    getConstrainer()->setFixedAspectRatio(16.0 / 9.0);
+    setResizeLimits(780, 439, 1820, 1024);
+    setSize(kDefaultW, kDefaultH);
+
+    syncUiFromProcessorState();
+    startTimerHz(60);
+}
+
+MonolithRiderAudioProcessorEditor::~MonolithRiderAudioProcessorEditor()
+{
+    stopTimer();
+    setLookAndFeel(nullptr);
+}
+
+void MonolithRiderAudioProcessorEditor::setChoiceParameter(const char* paramId, int index)
+{
+    if (auto* p = apvts.getParameter(paramId))
+        p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(index)));
+    syncUiFromProcessorState();
+}
+
+void MonolithRiderAudioProcessorEditor::openPresetMenu()
+{
+    juce::PopupMenu menu;
+    const int count = processor.getNumPrograms();
+    const int current = processor.getCurrentProgram();
+    for (int i = 0; i < count; ++i)
+        menu.addItem(i + 1, processor.getProgramName(i), true, i == current);
+
+    menu.addSeparator();
+    menu.addItem(1001, "Copy A -> B");
+    menu.addItem(1002, "Undo", processor.getUndoManager().canUndo());
+    menu.addItem(1003, "Redo", processor.getUndoManager().canRedo());
+
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&presetNameBtn),
+                       [this](int chosen)
+                       {
+                           if (chosen >= 1 && chosen <= processor.getNumPrograms())
+                           {
+                               processor.setCurrentProgram(chosen - 1);
+                               syncUiFromProcessorState();
+                           }
+                           else if (chosen == 1001)
+                           {
+                               processor.getABManager().copyActiveToOther(apvts);
+                           }
+                           else if (chosen == 1002)
+                           {
+                               processor.getUndoManager().undo();
+                               syncUiFromProcessorState();
+                           }
+                           else if (chosen == 1003)
+                           {
+                               processor.getUndoManager().redo();
+                               syncUiFromProcessorState();
+                           }
+                       });
+}
+
+void MonolithRiderAudioProcessorEditor::syncUiFromProcessorState()
+{
+    presetNameBtn.setButtonText(processor.getProgramName(processor.getCurrentProgram()));
+
+    const int abSlot = processor.getABManager().getActiveSlot();
+    slotABtn.setToggleState(abSlot == 0, juce::dontSendNotification);
+    slotBBtn.setToggleState(abSlot == 1, juce::dontSendNotification);
+
+    const int latIdx = static_cast<int>(std::round(apvts.getRawParameterValue(state::params::latencyMode)->load()));
+    liveModeBtn.setToggleState(latIdx == 0, juce::dontSendNotification);
+    studioModeBtn.setToggleState(latIdx == 1, juce::dontSendNotification);
+
+    const int autoIdx = static_cast<int>(std::round(apvts.getRawParameterValue(state::params::automationMode)->load()));
+    autoOffBtn.setToggleState(autoIdx == 0, juce::dontSendNotification);
+    autoWriteBtn.setToggleState(autoIdx == 1, juce::dontSendNotification);
+    autoReadBtn.setToggleState(autoIdx == 2, juce::dontSendNotification);
+
+    const int dirIdx = static_cast<int>(std::round(apvts.getRawParameterValue(state::params::gainDirection)->load()));
+    dirBothBtn.setToggleState(dirIdx == 0, juce::dontSendNotification);
+    dirBoostBtn.setToggleState(dirIdx == 1, juce::dontSendNotification);
+    dirCutBtn.setToggleState(dirIdx == 2, juce::dontSendNotification);
+
+    const int scIdx = static_cast<int>(std::round(apvts.getRawParameterValue(state::params::sidechainMode)->load()));
+    scFollowBtn.setToggleState(scIdx == 0, juce::dontSendNotification);
+    scDuckBtn.setToggleState(scIdx == 1, juce::dontSendNotification);
+
+    const float minDb = apvts.getRawParameterValue(state::params::rangeMinDb)->load();
+    const float maxDb = apvts.getRawParameterValue(state::params::rangeMaxDb)->load();
+    const float idleDb = apvts.getRawParameterValue(state::params::idleGainDb)->load();
+    riderFader.setRangeLimits(minDb, maxDb, idleDb);
+
+    if (drawerOpen)
+        advancedDrawer.syncChoiceButtons();
+}
+
+void MonolithRiderAudioProcessorEditor::timerCallback()
+{
+    inputVu.setTargetDb(processor.getInputVuDb());
+    outputVu.setTargetDb(processor.getOutputVuDb());
+    inputVu.tickPhysics();
+    outputVu.tickPhysics();
+
+    const int autoIdx = static_cast<int>(std::round(apvts.getRawParameterValue(state::params::automationMode)->load()));
+    const float faderDb = (autoIdx == static_cast<int>(dsp::AutomationMode::Read))
+                              ? apvts.getRawParameterValue(state::params::riderGainDb)->load()
+                              : processor.getRiderGainDb();
+    riderFader.setDisplayGainDb(faderDb);
+
+    const float minDb = apvts.getRawParameterValue(state::params::rangeMinDb)->load();
+    const float maxDb = apvts.getRawParameterValue(state::params::rangeMaxDb)->load();
+    const float idleDb = apvts.getRawParameterValue(state::params::idleGainDb)->load();
+    riderFader.setRangeLimits(minDb, maxDb, idleDb);
+
+    std::array<dsp::ScopeFrame, 32> batch {};
+    const int pulled = processor.getScopeFifo().popAll(batch.data(), static_cast<int>(batch.size()));
+    if (pulled > 0)
+        oscilloscope.pushFrames(batch.data(), pulled);
+
+    oscilloscope.tickVisuals();
+
+    const bool nextRide = processor.isRidingActive();
+    const bool nextClip = processor.isClipLatched();
+    const float nextScGlow = processor.getSidechainActivity01();
+
+    if (nextRide != rideLedOn || nextClip != clipLedOn || std::abs(nextScGlow - scLedGlow) > 0.03f)
+    {
+        rideLedOn = nextRide;
+        clipLedOn = nextClip;
+        scLedGlow = nextScGlow;
+        repaint();
+    }
+}
+
+void MonolithRiderAudioProcessorEditor::paint(juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+
+    // Base Obsidian chassis + procedural brushed metal grain
+    g.fillAll(ui::colors::Obsidian);
+    if (brushedMetalTile.isValid())
+    {
+        g.setTiledImageFill(brushedMetalTile, 0, 0, 0.42f);
+        g.fillAll();
+    }
+
+    // Subtle top-down studio vignette
+    juce::ColourGradient vignette(ui::colors::WarmIvory.withAlpha(0.035f), bounds.getCentreX(), 0.0f,
+                                  juce::Colours::black.withAlpha(0.45f), bounds.getCentreX(), bounds.getHeight(), false);
+    g.setGradientFill(vignette);
+    g.fillRect(bounds);
+
+    // Unified mirrored 90-degree stepped Art Deco gold frame
+    ui::drawUnifiedArtDecoFrame(g, bounds, kHeaderHeight, kCrestWidth);
+
+    // Top Crest: "MONOLITH RIDER"
+    const juce::Rectangle<float> topCrestArea(bounds.getCentreX() - kCrestWidth * 0.5f,
+                                              bounds.getY() + 10.0f,
+                                              kCrestWidth,
+                                              kHeaderHeight - 10.0f);
+    g.setColour(ui::colors::RoyalGoldBright);
+    g.setFont(ui::BrandFonts::instance().uiSemiBold(20.0f));
+    g.drawText("MONOLITH RIDER", topCrestArea, juce::Justification::centred, false);
+
+    // Mirrored Bottom Crest: "OBELISK DSP"
+    const juce::Rectangle<float> botCrestArea(bounds.getCentreX() - kCrestWidth * 0.5f,
+                                              bounds.getBottom() - kHeaderHeight,
+                                              kCrestWidth,
+                                              kHeaderHeight - 10.0f);
+    ui::drawObeliskBrandLogo(g, botCrestArea);
+
+    // Sidechain & Clip & Ride/Idle Jewel LEDs
+    auto drawJewelLed = [&](juce::Rectangle<float> r, juce::Colour onCol, bool active, float strength = 1.0f)
+    {
+        g.setColour(ui::colors::RoyalGoldDim);
+        g.drawEllipse(r.expanded(1.5f), 1.0f);
+        if (active && strength > 0.02f)
+        {
+            g.setColour(onCol.withAlpha(0.35f * strength));
+            g.fillEllipse(r.expanded(4.0f));
+            g.setColour(onCol.interpolatedWith(ui::colors::WarmIvory, 0.25f * strength));
+            g.fillEllipse(r);
+        }
+        else
+        {
+            g.setColour(onCol.withAlpha(0.22f));
+            g.fillEllipse(r);
+        }
+    };
+
+    // Sidechain activity LED above Sidechain knob
+    drawJewelLed(scLedBounds, ui::colors::EmeraldGlow, scLedGlow > 0.02f, scLedGlow);
+
+    // Output Clip LED + label
+    drawJewelLed(clipLedBounds, ui::colors::AlertCrimson, clipLedOn, 1.0f);
+    g.setColour(clipLedOn ? ui::colors::AlertCrimson.brighter(0.3f) : ui::colors::WarmIvory.withAlpha(0.55f));
+    g.setFont(ui::BrandFonts::instance().uiSemiBold(8.5f));
+    g.drawText("CLIP", clipLedBounds.translated(-7.0f, 11.0f).withWidth(22.0f).withHeight(11.0f),
+               juce::Justification::centred, false);
+
+    // Bottom-right RIDE / IDLE jewel LEDs
+    drawJewelLed(rideLedBounds, ui::colors::EmeraldGlow, rideLedOn, 1.0f);
+    g.setColour(rideLedOn ? ui::colors::WarmIvory : ui::colors::WarmIvory.withAlpha(0.55f));
+    g.setFont(ui::BrandFonts::instance().uiSemiBold(10.0f));
+    g.drawText("RIDE", rideLedBounds.translated(14.0f, -2.0f).withWidth(38.0f).withHeight(14.0f),
+               juce::Justification::centredLeft, false);
+
+    drawJewelLed(idleLedBounds, ui::colors::RoyalGold, !rideLedOn, 0.85f);
+    g.setColour(!rideLedOn ? ui::colors::RoyalGoldBright : ui::colors::WarmIvory.withAlpha(0.55f));
+    g.drawText("IDLE", idleLedBounds.translated(14.0f, -2.0f).withWidth(38.0f).withHeight(14.0f),
+               juce::Justification::centredLeft, false);
+}
+
+void MonolithRiderAudioProcessorEditor::resized()
+{
+    const auto b = getLocalBounds();
+    const int marginX = 24;
+    const int topY = 14;
+    const int headerH = static_cast<int>(kHeaderHeight) - 16;
+    const int crestHalf = static_cast<int>(kCrestWidth * 0.5f) + 20;
+    const int cx = b.getCentreX();
+
+    // Top-left header controls
+    {
+        auto leftHdr = juce::Rectangle<int>(marginX, topY + 5, (cx - crestHalf) - marginX - 10, headerH - 6);
+        prevPresetBtn.setBounds(leftHdr.removeFromLeft(24).reduced(1));
+        nextPresetBtn.setBounds(leftHdr.removeFromLeft(160).removeFromRight(24).reduced(1)); // temp layout below
+        // Redo cleanly:
+        leftHdr = juce::Rectangle<int>(marginX, topY + 6, (cx - crestHalf) - marginX - 8, headerH - 8);
+        prevPresetBtn.setBounds(leftHdr.removeFromLeft(24).reduced(1));
+        slotBBtn.setBounds(leftHdr.removeFromRight(26).reduced(1));
+        slotABtn.setBounds(leftHdr.removeFromRight(26).reduced(1));
+        leftHdr.removeFromRight(6);
+        nextPresetBtn.setBounds(leftHdr.removeFromRight(24).reduced(1));
+        presetNameBtn.setBounds(leftHdr.reduced(2, 1));
+    }
+
+    // Top-right header controls
+    {
+        auto rightHdr = juce::Rectangle<int>(cx + crestHalf + 8, topY + 6,
+                                             b.getRight() - marginX - (cx + crestHalf + 8), headerH - 8);
+        advDrawerBtn.setBounds(rightHdr.removeFromRight(46).reduced(1));
+        rightHdr.removeFromRight(8);
+        studioModeBtn.setBounds(rightHdr.removeFromRight(68).reduced(1));
+        liveModeBtn.setBounds(rightHdr.removeFromRight(74).reduced(1));
+    }
+
+    // Bottom footer controls (mirrored symmetry)
+    const int botY = b.getBottom() - static_cast<int>(kHeaderHeight) + 6;
+    const int footH = static_cast<int>(kHeaderHeight) - 22;
+    {
+        auto leftFoot = juce::Rectangle<int>(marginX, botY + 2, (cx - crestHalf) - marginX - 8, footH);
+        autoOffBtn.setBounds(leftFoot.removeFromLeft(44).reduced(1));
+        autoWriteBtn.setBounds(leftFoot.removeFromLeft(52).reduced(1));
+        autoReadBtn.setBounds(leftFoot.removeFromLeft(48).reduced(1));
+        leftFoot.removeFromLeft(12);
+        dirBothBtn.setBounds(leftFoot.removeFromLeft(48).reduced(1));
+        dirBoostBtn.setBounds(leftFoot.removeFromLeft(52).reduced(1));
+        dirCutBtn.setBounds(leftFoot.removeFromLeft(44).reduced(1));
+    }
+
+    {
+        auto rightFoot = juce::Rectangle<int>(cx + crestHalf + 8, botY + 2,
+                                              b.getRight() - marginX - (cx + crestHalf + 8), footH);
+        scFollowBtn.setBounds(rightFoot.removeFromLeft(62).reduced(1));
+        scDuckBtn.setBounds(rightFoot.removeFromLeft(52).reduced(1));
+
+        const float ledY = static_cast<float>(botY + footH / 2) - 3.0f;
+        rideLedBounds = juce::Rectangle<float>(static_cast<float>(rightFoot.getX() + 22), ledY, 10.0f, 10.0f);
+        idleLedBounds = juce::Rectangle<float>(static_cast<float>(rightFoot.getX() + 86), ledY, 10.0f, 10.0f);
+    }
+
+    // Main interior body
+    auto body = b.reduced(22, 0);
+    body.removeFromTop(static_cast<int>(kHeaderHeight) + 8);
+    body.removeFromBottom(static_cast<int>(kHeaderHeight) + 8);
+
+    // Right Hero Fader Column (~21% width)
+    const int faderColW = std::clamp(body.getWidth() / 5, 168, 225);
+    auto faderCol = body.removeFromRight(faderColW);
+    riderFader.setBounds(faderCol);
+
+    body.removeFromRight(12);
+
+    // Lower 7-knob bank on left side
+    const int knobRowH = std::clamp(body.getHeight() / 4, 84, 106);
+    auto knobRow = body.removeFromBottom(knobRowH);
+    const int kw = knobRow.getWidth() / 7;
+    targetKnob.setBounds(knobRow.removeFromLeft(kw));
+    noiseKnob.setBounds(knobRow.removeFromLeft(kw));
+    speedKnob.setBounds(knobRow.removeFromLeft(kw));
+    mixKnob.setBounds(knobRow.removeFromLeft(kw));
+    perceptualKnob.setBounds(knobRow.removeFromLeft(kw));
+    sidechainKnob.setBounds(knobRow.removeFromLeft(kw));
+    outputKnob.setBounds(knobRow);
+
+    scLedBounds = juce::Rectangle<float>(static_cast<float>(sidechainKnob.getRight() - 18),
+                                         static_cast<float>(sidechainKnob.getY() + 10), 7.5f, 7.5f);
+    clipLedBounds = juce::Rectangle<float>(static_cast<float>(outputKnob.getRight() - 18),
+                                           static_cast<float>(outputKnob.getY() + 12), 8.0f, 8.0f);
+
+    body.removeFromBottom(8);
+
+    // Top Twin VUs (~48% of remaining left area) + Oscilloscope (~52%)
+    auto vuRow = body.removeFromTop(static_cast<int>(body.getHeight() * 0.48f));
+    const int vuGap = 12;
+    const int vuW = (vuRow.getWidth() - vuGap) / 2;
+    inputVu.setBounds(vuRow.removeFromLeft(vuW));
+    vuRow.removeFromLeft(vuGap);
+    outputVu.setBounds(vuRow);
+
+    body.removeFromTop(8);
+    oscilloscope.setBounds(body);
+
+    // Advanced drawer overlay cleanly centered over the oscilloscope/VU junction
+    const int drawerW = std::min(680, body.getWidth());
+    const int drawerH = 190;
+    advancedDrawer.setBounds(body.getX() + (body.getWidth() - drawerW) / 2,
+                             static_cast<int>(kHeaderHeight) + 14,
+                             drawerW, drawerH);
+}
+
+void MonolithRiderAudioProcessorEditor::mouseDown(const juce::MouseEvent& e)
+{
+    if (clipLedBounds.expanded(8.0f).contains(e.position))
+    {
+        processor.clearClipLatch();
+        clipLedOn = false;
+        repaint();
+    }
+}
+} // namespace obelisk::rider
