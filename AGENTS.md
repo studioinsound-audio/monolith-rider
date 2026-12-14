@@ -1,0 +1,54 @@
+# OBELISK DSP — Engineering & Brand Standards
+
+Always-on workspace rules for all **OBELISK DSP** plugins (**MONOLITH** family: `MONOLITH RIDER`, `MONOLITH EQ`, `MONOLITH COMP`, etc.).
+
+---
+
+## 1. Brand & Visual Identity (`libs/obelisk_ui/`)
+
+- **Brand Name:** `OBELISK DSP` — always ALL CAPS, symmetrical layout.
+  - `OBELISK`: Google Font **Chonburi** (`.ttf` embedded via JUCE `BinaryData`).
+  - `DSP`: Google Font **Zen Tokyo Zoo** (`.ttf` embedded via JUCE `BinaryData`).
+- **Plugin Family:** `MONOLITH <TYPE>` (e.g., `MONOLITH RIDER`), always ALL CAPS, centered in the top stepped Art Déco crest, vertically mirrored by the centered `OBELISK DSP` crest at the bottom.
+- **Official 5-Color Palette:**
+  - `#0D0D0D` — Matte Obsidian Noir (main chassis, recesses, shadows)
+  - `#1F5F5B` — Deep Art Déco Teal / Jade (oscilloscope tint, secondary active states)
+  - `#046307` — Imperial Emerald (active boost curve, `RIDE` LED, upward fader glow)
+  - `#D4AF37` — Royal Antique Brass Gold (stepped frames, bezels, knob rings, `TARGET`, `AUTO LEARN`, titles)
+  - `#F5F0E1` — Warm Ivory Cream (backlit VU dial faces, crisp labels, dB readouts, fader groove)
+  - *(Harmonized deep crimson/copper reserved strictly for audio alerts: `WRITE`, `CLIP`, VU overload zone, and `CUT` curve.)*
+- **Pure 2D Vector Code Policy:** Zero PNGs and zero external SVGs in plugin UI. Draw all Art Déco 90-degree stepped frames, VUs, knobs, motorized faders, oscilloscope waveforms, and subtle procedural brushed-metal grain mathematically in JUCE C++ using exact mirrored coordinates (`x` / `width - x`, `y` / `height - y`).
+
+---
+
+## 2. The 5 OBELISK DSP Engineering Pillars
+
+### Pillar 1 — Race Conditions (Lock-Free Audio, Zero Overengineering)
+- **Strict Real-Time Audio Safety:** Zero heap allocations, zero `std::mutex`/locks, zero file/network I/O, and zero UI calls inside `processBlock()`.
+- Communicate Audio → UI and UI → Audio strictly via `std::atomic` values and lock-free ring buffers (`juce::AbstractFifo`). Keep concurrency simple and standard.
+
+### Pillar 2 — Idempotency
+- `prepareToPlay()`, `reset()`, `setStateInformation()`, preset switching, `AUTO LEARN` start/stop/apply, and DAW automation mode transitions (`OFF` / `WRITE` / `READ`) MUST be 100% idempotent.
+- Calling any lifecycle or state-transition method twice in a row must produce the exact same clean state without leaking buffers, duplicating latency compensation, or leaving stuck DAW automation gestures (`beginChangeGesture` / `endChangeGesture`).
+
+### Pillar 3 — Never Trust the Client / Host
+- Treat the DAW host, incoming audio, sidechain bus, and saved preset XML as untrusted inputs:
+  - Always use `juce::ScopedNoDenormals` in `processBlock()`.
+  - Sanitize all incoming and outgoing samples (`NaN`/`Inf` → `0.0f`) and enforce safe gain/output clamping inside the DSP engine (never rely on UI slider limits alone).
+  - Tolerate arbitrary host `blockSize` (including `1` sample or sudden size spikes), variable sample rates, disconnected/mono/stereo sidechain layouts, and malformed/partial preset XML.
+  - Never commit API keys, secrets, local user paths, or copyrighted third-party manuals/binaries.
+
+### Pillar 4 — Separation of Responsibilities ("Gavetas")
+Prevent context drift ("Lost in the Middle") by enforcing strict folder boundaries across every `MONOLITH` plugin:
+- `src/dsp/` — Pure C++ DSP engine & business logic (no `juce_gui_basics` or UI includes; runs headless).
+- `src/state/` — Parameters (`APVTS`), A/B state, presets, and DAW automation bridge.
+- `src/ui/` — Plugin-specific UI views, meters, oscilloscope, and layout wiring.
+- `libs/obelisk_ui/` — Shared OBELISK DSP theme, palette, embedded fonts, LookAndFeel, VUs, knobs, and fader reused across all `MONOLITH` plugins.
+- `tests/` — Automated integration tests.
+- **Change discipline:** Never mix refactoring and bug fixing in the same change or commit.
+
+### Pillar 5 — Integration Tests & Vibe Coding Discipline
+- Write human-readable end-to-end integration tests exercising the real `AudioProcessor` (DSP + state + concurrency + `NaN`/host fuzzing + `AUTO LEARN` + idempotency + automation gestures).
+- Validate compiled plugins externally with Tracktion `pluginval` (strictness level >= 5).
+- **GOLDEN RULE:** NEVER delete, skip, weaken, or relax a failing test to make a build pass. Fix the underlying implementation instead.
+- Never commit experimental work directly to `main`; develop on dedicated feature/fix/refactor branches and merge only when build + all tests are green.

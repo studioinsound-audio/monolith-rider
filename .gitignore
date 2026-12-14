@@ -1,0 +1,30 @@
+# Build artifacts & IDE files
+build/
+cmake-build-*/
+out/
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+*.filters
+
+# Third-party dependencies (cloned/fetched locally)
+third_party/JUCE/
+
+# Third-party reference manuals & local research PDFs/docs
+*.pdf
+DynaRide2 manual.md
+MAutoVolume.md
+MAutoVolume_intro.md
+Techivation M-Leveller - Four Languages.md
+vocal-rider.md
+info_plugin.txt
+
+# Secrets, local env & OS noise
+.env
+.env.*
+Thumbs.db
+Desktop.ini
+.DS_Store
