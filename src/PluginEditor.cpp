@@ -145,6 +145,8 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     setResizeLimits(780, 439, 1820, 1024);
     setSize(kDefaultW, kDefaultH);
 
+    tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 450);
+
     syncUiFromProcessorState();
     startTimerHz(60);
 }
@@ -152,6 +154,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
 MonolithRiderAudioProcessorEditor::~MonolithRiderAudioProcessorEditor()
 {
     stopTimer();
+    tooltipWindow.reset();
     setLookAndFeel(nullptr);
 }
 

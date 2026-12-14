@@ -87,7 +87,7 @@ private:
     juce::Rectangle<float> idleLedBounds;
     juce::Rectangle<float> scLedBounds;
 
-    juce::TooltipWindow tooltipWindow { this, 450 };
+    std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MonolithRiderAudioProcessorEditor)
 };

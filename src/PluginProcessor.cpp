@@ -37,7 +37,8 @@ MonolithRiderAudioProcessor::MonolithRiderAudioProcessor()
     apvts.addParameterListener(state::params::latencyMode, this);
     apvts.addParameterListener(state::params::automationMode, this);
 
-    setCurrentProgram(0);
+    currentProgramIndex = 0;
+    syncLatency();
     startTimerHz(30);
 }
 

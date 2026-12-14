@@ -118,3 +118,31 @@ target_link_libraries(MonolithRiderTests
 )
 
 add_test(NAME MonolithRiderIntegrationTests COMMAND MonolithRiderTests)
+
+juce_add_console_app(MonolithRiderUiSmokeTest
+    PRODUCT_NAME "MonolithRiderUiSmokeTest"
+)
+
+target_sources(MonolithRiderUiSmokeTest PRIVATE
+    libs/obelisk_ui/ObeliskLookAndFeel.cpp
+    libs/obelisk_ui/AnalogVuMeter.cpp
+    libs/obelisk_ui/ConsoleFader.cpp
+    src/ui/OscilloscopeDisplay.cpp
+    src/ui/AdvancedDrawer.cpp
+    src/PluginEditor.cpp
+    src/ui/PluginEditorFactory.cpp
+    tests/MonolithRiderEditorSmokeTest.cpp
+)
+
+target_link_libraries(MonolithRiderUiSmokeTest
+    PRIVATE
+        MonolithRiderCore
+        ObeliskFonts
+        juce::juce_audio_utils
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_test(NAME MonolithRiderUiSmokeTest COMMAND MonolithRiderUiSmokeTest)
