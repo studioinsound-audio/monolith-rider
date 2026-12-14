@@ -55,7 +55,7 @@ private:
 /**
  * Idempotent DAW automation bridge for the Rider Fader parameter.
  * Always operates on the message thread (never from processBlock) and safely
- * cleans up active change gestures on mode switch, reset, or destruction.
+ * closes gestures when DAW transport stops, mode leaves Write, or on destruction.
  */
 class AutomationBridge
 {
@@ -64,7 +64,7 @@ public:
     ~AutomationBridge();
 
     void attachParameter(juce::RangedAudioParameter* param) noexcept;
-    void update(dsp::AutomationMode mode, float engineGainDb);
+    void update(dsp::AutomationMode mode, float engineGainDb, bool transportPlaying = true);
     void endGestureIfActive() noexcept;
     bool isGestureActive() const noexcept { return gestureActive; }
 

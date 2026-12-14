@@ -38,7 +38,7 @@ MonolithRiderAudioProcessor::MonolithRiderAudioProcessor()
     apvts.addParameterListener(state::params::automationMode, this);
 
     setCurrentProgram(0);
-    startTimerHz(60);
+    startTimerHz(30);
 }
 
 MonolithRiderAudioProcessor::~MonolithRiderAudioProcessor()
@@ -54,8 +54,12 @@ void MonolithRiderAudioProcessor::prepareToPlay(double sampleRate, int /*samples
     const int mainCh = std::max(1, getTotalNumOutputChannels());
     riderEngine.prepare(sampleRate, std::max(2, mainCh));
     scopeFifo.clear();
-    inputVuDbAtomic.store(dsp::kMinDb, std::memory_order_relaxed);
-    outputVuDbAtomic.store(dsp::kMinDb, std::memory_order_relaxed);
+    inputVuDbAtomic.store(-24.0f, std::memory_order_relaxed);
+    outputVuDbAtomic.store(-24.0f, std::memory_order_relaxed);
+    inputRmsDbAtomic.store(dsp::kMinDb, std::memory_order_relaxed);
+    outputRmsDbAtomic.store(dsp::kMinDb, std::memory_order_relaxed);
+    sidechainDbAtomic.store(dsp::kMinDb, std::memory_order_relaxed);
+    effectiveTargetDbAtomic.store(pTargetDb != nullptr ? pTargetDb->load() : -18.0f, std::memory_order_relaxed);
     riderGainDbAtomic.store(0.0f, std::memory_order_relaxed);
     sidechainActivityAtomic.store(0.0f, std::memory_order_relaxed);
     isRidingAtomic.store(false, std::memory_order_relaxed);
@@ -93,6 +97,12 @@ void MonolithRiderAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 {
     juce::ScopedNoDenormals noDenormals;
 
+    if (auto* ph = getPlayHead())
+    {
+        if (auto pos = ph->getPosition())
+            hostTransportPlayingAtomic.store(pos->getIsPlaying(), std::memory_order_relaxed);
+    }
+
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
         return;
@@ -102,7 +112,6 @@ void MonolithRiderAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     if (numMainCh <= 0)
         return;
 
-    // Clear any extra unused output channels safely
     for (int ch = numMainCh; ch < getTotalNumOutputChannels(); ++ch)
         buffer.clear(ch, 0, numSamples);
 
@@ -124,15 +133,15 @@ void MonolithRiderAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     };
 
     dsp::RiderParams rp;
-    rp.targetDb = loadOr(pTargetDb, -21.0f);
-    rp.noiseFloorDb = loadOr(pNoiseFloorDb, -48.0f);
-    rp.speed = loadOr(pSpeed, 52.0f);
+    rp.targetDb = loadOr(pTargetDb, -18.0f);
+    rp.noiseFloorDb = loadOr(pNoiseFloorDb, -42.0f);
+    rp.speed = loadOr(pSpeed, 40.0f);
     rp.mix = loadOr(pMix, 100.0f);
-    rp.perceptual = loadOr(pPerceptual, 40.0f);
+    rp.perceptual = loadOr(pPerceptual, 0.0f);
     rp.sidechainSens = loadOr(pSidechainSens, 0.0f);
     rp.outputDb = loadOr(pOutputDb, 0.0f);
-    rp.rangeMaxDb = loadOr(pRangeMaxDb, 6.0f);
-    rp.rangeMinDb = loadOr(pRangeMinDb, -6.0f);
+    rp.rangeMaxDb = loadOr(pRangeMaxDb, 3.0f);
+    rp.rangeMinDb = loadOr(pRangeMinDb, -3.0f);
     rp.idleGainDb = loadOr(pIdleGainDb, 0.0f);
     rp.detectorHpHz = loadOr(pDetectorHpHz, 80.0f);
     rp.detectorLpHz = loadOr(pDetectorLpHz, 14000.0f);
@@ -173,6 +182,10 @@ void MonolithRiderAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
     inputVuDbAtomic.store(telemetry.inputVuDb, std::memory_order_relaxed);
     outputVuDbAtomic.store(telemetry.outputVuDb, std::memory_order_relaxed);
+    inputRmsDbAtomic.store(telemetry.inputRmsDb, std::memory_order_relaxed);
+    outputRmsDbAtomic.store(telemetry.outputRmsDb, std::memory_order_relaxed);
+    sidechainDbAtomic.store(telemetry.sidechainDb, std::memory_order_relaxed);
+    effectiveTargetDbAtomic.store(telemetry.effectiveTargetDb, std::memory_order_relaxed);
     riderGainDbAtomic.store(telemetry.riderGainDb, std::memory_order_relaxed);
     sidechainActivityAtomic.store(telemetry.sidechainActivity01, std::memory_order_relaxed);
     isRidingAtomic.store(telemetry.isRiding, std::memory_order_relaxed);
@@ -293,7 +306,6 @@ dsp::AutoLearnEngine::CalibrationResult MonolithRiderAudioProcessor::stopAndAppl
     if (!result.valid)
         return result;
 
-    // Save pre-learn configuration into inactive A/B slot for instant comparison
     abManager.snapshotToInactiveSlot(apvts);
     undoManager.beginNewTransaction("Auto Learn Calibration");
 
@@ -301,6 +313,8 @@ dsp::AutoLearnEngine::CalibrationResult MonolithRiderAudioProcessor::stopAndAppl
     applyParameterValue(state::params::noiseFloorDb, result.noiseFloorDb);
     applyParameterValue(state::params::rangeMaxDb, result.rangeMaxDb);
     applyParameterValue(state::params::rangeMinDb, result.rangeMinDb);
+    if (result.sidechainValid)
+        applyParameterValue(state::params::sidechainSens, result.recommendedSidechainSens);
     return result;
 }
 
@@ -327,7 +341,8 @@ void MonolithRiderAudioProcessor::processAutomationTick()
                             : 0;
     const auto mode = static_cast<dsp::AutomationMode>(autoInt);
     const float currentGain = riderGainDbAtomic.load(std::memory_order_relaxed);
-    automationBridge.update(mode, currentGain);
+    const bool playing = hostTransportPlayingAtomic.load(std::memory_order_relaxed);
+    automationBridge.update(mode, currentGain, playing);
 }
 
 void MonolithRiderAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue)
@@ -351,7 +366,11 @@ void MonolithRiderAudioProcessor::timerCallback()
 void MonolithRiderAudioProcessor::applyParameterValue(const char* paramId, float plainValue)
 {
     if (auto* param = apvts.getParameter(paramId))
+    {
+        param->beginChangeGesture();
         param->setValueNotifyingHost(param->convertTo0to1(plainValue));
+        param->endChangeGesture();
+    }
 }
 
 void MonolithRiderAudioProcessor::syncLatency()

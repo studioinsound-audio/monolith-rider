@@ -32,8 +32,9 @@ void RiderEngine::reset() noexcept
 
     smoothedGainDb = 0.0f;
     lastActiveGainDb = 0.0f;
-    inputVuLinear = 0.0f;
-    outputVuLinear = 0.0f;
+    fastActivitySq = 0.0f;
+    inputVuSq = 0.0f;
+    outputVuSq = 0.0f;
     scLevelDb = kMinDb;
     ridingState = false;
     holdSamplesRemaining = 0;
@@ -75,7 +76,7 @@ void RiderEngine::process(float* const* mainChannels,
     const float speed01 = std::clamp(params.speed, 0.0f, 100.0f) * 0.01f;
     const float mix01 = std::clamp(params.mix, 0.0f, 100.0f) * 0.01f;
     const float perceptual01 = std::clamp(params.perceptual, 0.0f, 100.0f) * 0.01f;
-    const float scSensDb = sanitizeDb(params.sidechainSens, -12.0f, 12.0f);
+    const float scAmt01 = std::clamp(params.sidechainSens, 0.0f, 100.0f) * 0.01f;
     const float outputTrimDb = sanitizeDb(params.outputDb, -12.0f, 12.0f);
 
     const float rawMin = sanitizeDb(params.rangeMinDb, -12.0f, 12.0f);
@@ -89,26 +90,27 @@ void RiderEngine::process(float* const* mainChannels,
     vocalDetector.updateUserFilters(params.detectorHpHz, params.detectorLpHz);
     sidechainDetector.updateUserFilters(20.0f, 20000.0f);
 
-    // Time constants derived from Speed (0% = 350 ms, 100% = 15 ms)
-    const float gainTimeMs = 350.0f * std::pow(15.0f / 350.0f, speed01);
+    // True fader-hand ballistics (musical RMS loudness + smooth fader slew, NOT a compressor)
+    const float vocalRmsMs = 220.0f - speed01 * 110.0f;                               // 220 ms -> 110 ms energy window
+    const float vocalRmsAlpha = timeMsToAlpha(vocalRmsMs, sampleRate);
+    const float gainTimeMs = 800.0f * std::pow(90.0f / 800.0f, speed01);              // 800 ms -> 90 ms
     const float gainSmoothAlpha = timeMsToAlpha(gainTimeMs, sampleRate);
-    const float vocalRmsAlpha = timeMsToAlpha(28.0f + (1.0f - speed01) * 45.0f, sampleRate);
-    const float peakReleaseAlpha = timeMsToAlpha(65.0f, sampleRate);
+    const float maxSlewDbPerSample = (16.0f + speed01 * 32.0f) / static_cast<float>(sampleRate); // 16..48 dB/s
 
-    // Sidechain detector time constant (slower by default so mix never fights syllables)
+    // Sidechain mix detector time constant (slow macro mix energy, 1400 ms -> 150 ms)
     const float scSpeed01 = std::clamp(params.sidechainSpeed, 0.0f, 100.0f) * 0.01f;
-    const float scTimeMs = 1200.0f * std::pow(60.0f / 1200.0f, scSpeed01);
+    const float scTimeMs = 1400.0f * std::pow(150.0f / 1400.0f, scSpeed01);
     const float scRmsAlpha = timeMsToAlpha(scTimeMs, sampleRate);
 
-    // Standard ~300 ms VU meter ballistics
-    const float vuAlpha = timeMsToAlpha(160.0f, sampleRate);
-    const int holdSamplesMax = std::max(1, static_cast<int>(std::round(sampleRate * 0.08)));
+    // Classic Studio 300 ms RMS VU meter ballistics + fast 25 ms voice-activity gate
+    const float vuAlpha = timeMsToAlpha(300.0f, sampleRate);
+    const float fastActAlpha = timeMsToAlpha(25.0f, sampleRate);
+    const int holdSamplesMax = std::max(1, static_cast<int>(std::round(sampleRate * 0.12))); // 120 ms phrase hold
 
     const bool hasSidechain = (sidechainChannels != nullptr && numSidechainChannels > 0);
-    const float scWeight = std::clamp(std::abs(scSensDb) / 12.0f, 0.0f, 1.0f);
-    const float scSign = (scSensDb >= 0.0f) ? 1.0f : -1.0f;
 
     float lastScActivity = 0.0f;
+    float lastEffectiveTargetDb = targetDb;
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -122,26 +124,14 @@ void RiderEngine::process(float* const* mainChannels,
         }
         monoIn /= static_cast<float>(chCount);
 
-        // Input VU envelope (raw input signal before riding)
-        const float absIn = std::abs(monoIn);
-        inputVuLinear = vuAlpha * inputVuLinear + (1.0f - vuAlpha) * absIn;
+        // Input VU true RMS envelope (raw input signal before riding)
+        inputVuSq = vuAlpha * inputVuSq + (1.0f - vuAlpha) * (monoIn * monoIn);
 
-        // Main detector conditioning
-        const auto vocalRes = vocalDetector.processSample(monoIn, perceptual01, vocalRmsAlpha, peakReleaseAlpha);
-        const float delayedPeakDb = lookAheadDelay.pushAndGetWindowMaxDb(vocalRes.levelDb);
-        const float detectDb = studioMode ? (0.45f * vocalRes.levelDb + 0.55f * delayedPeakDb) : vocalRes.levelDb;
+        // Pure RMS loudness detector (zero peak clamping)
+        const auto vocalRes = vocalDetector.processSample(monoIn, perceptual01, vocalRmsAlpha);
+        const float detectDb = vocalRes.levelDb;
 
-        // Auto-Learn continuous histogram feed (~100 Hz regardless of host blockSize)
-        if (autoLearn != nullptr && autoLearn->isActive())
-        {
-            if (++autoLearnCounter >= autoLearnStepSamples)
-            {
-                autoLearnCounter = 0;
-                autoLearn->feedLevelDb(vocalRes.levelDb);
-            }
-        }
-
-        // Sidechain detector
+        // Sidechain RMS detector
         float monoSc = 0.0f;
         if (hasSidechain)
         {
@@ -149,7 +139,7 @@ void RiderEngine::process(float* const* mainChannels,
                 monoSc += sanitizeSample(sidechainChannels[sc][i]);
             monoSc /= static_cast<float>(numSidechainChannels);
 
-            const auto scRes = sidechainDetector.processSample(monoSc, 0.0f, scRmsAlpha, peakReleaseAlpha);
+            const auto scRes = sidechainDetector.processSample(monoSc, 0.0f, scRmsAlpha);
             scLevelDb = scRes.levelDb;
         }
         else
@@ -157,41 +147,66 @@ void RiderEngine::process(float* const* mainChannels,
             scLevelDb = kMinDb;
         }
 
-        // Sidechain modulation around nominal -20 dBFS mix reference
+        // Auto-Learn continuous histogram feed (~100 Hz regardless of host blockSize)
+        if (autoLearn != nullptr && autoLearn->isActive())
+        {
+            if (++autoLearnCounter >= autoLearnStepSamples)
+            {
+                autoLearnCounter = 0;
+                autoLearn->feedLevelDb(detectDb, hasSidechain ? scLevelDb : kMinDb);
+            }
+        }
+
+        // Sidechain as Mix Volume Reference (Follow) or Ducking
         float effectiveTargetDb = targetDb;
         float scDuckOffsetDb = 0.0f;
-        if (hasSidechain && scWeight > 0.001f && scLevelDb > -66.0f)
+        if (hasSidechain && scLevelDb > -60.0f)
         {
-            const float scDeltaFromRef = std::clamp(scLevelDb - (-20.0f), -18.0f, 18.0f);
-            if (params.sidechainMode == SidechainMode::Follow)
+            if (scAmt01 > 0.001f)
             {
-                effectiveTargetDb = std::clamp(targetDb + scSign * scWeight * scDeltaFromRef, -48.0f, 0.0f);
+                if (params.sidechainMode == SidechainMode::Follow)
+                {
+                    // At 100%, vocal Target directly tracks Mix/Sidechain loudness; at 0%, pure manual Target
+                    effectiveTargetDb = std::clamp(targetDb * (1.0f - scAmt01) + scLevelDb * scAmt01, -48.0f, 0.0f);
+                }
+                else // Duck
+                {
+                    const float scAboveFloor = std::max(0.0f, scLevelDb - noiseFloorDb);
+                    scDuckOffsetDb = -scAmt01 * std::min(12.0f, scAboveFloor * 0.55f);
+                }
+                lastScActivity = std::clamp(scAmt01 * std::max(0.0f, (scLevelDb + 54.0f) / 48.0f), 0.0f, 1.0f);
             }
-            else // Duck
+            else
             {
-                const float scAboveFloor = std::max(0.0f, scLevelDb - noiseFloorDb);
-                scDuckOffsetDb = -scWeight * std::min(12.0f, scAboveFloor * 0.55f);
+                lastScActivity = 0.05f; // Faint signal-present indicator even at 0% blend
             }
-            lastScActivity = std::clamp(scWeight * std::max(0.0f, (scLevelDb + 54.0f) / 48.0f), 0.0f, 1.0f);
         }
         else
         {
             lastScActivity = 0.0f;
         }
+        lastEffectiveTargetDb = effectiveTargetDb;
 
-        // Vocal Activity state machine with 2.5 dB hysteresis + 80 ms hold
+        // Fast 25 ms RMS gate prevents chasing quiet decay tails upward before entering Idle
+        fastActivitySq = fastActAlpha * fastActivitySq + (1.0f - fastActAlpha) * (monoIn * monoIn);
+        const float fastActDb = linearToDb(std::sqrt(std::max(0.0f, fastActivitySq)));
+
+        // Activity state machine with 2.5 dB hysteresis + 120 ms phrase hold
         const float enterThresh = noiseFloorDb + 1.0f;
         const float exitThresh = noiseFloorDb - 1.5f;
+        bool activelySpeaking = false;
 
-        if (vocalRes.levelDb >= enterThresh)
+        if (fastActDb >= enterThresh)
         {
             ridingState = true;
+            activelySpeaking = true;
             holdSamplesRemaining = holdSamplesMax;
         }
         else if (ridingState)
         {
-            if (vocalRes.levelDb >= exitThresh)
+            if (fastActDb >= exitThresh)
             {
+                activelySpeaking = true;
                 holdSamplesRemaining = holdSamplesMax;
             }
             else if (holdSamplesRemaining > 0)
@@ -214,21 +229,29 @@ void RiderEngine::process(float* const* mainChannels,
         {
             desiredGainDb = std::clamp(sanitizeDb(params.readAutomationGainDb, -12.0f, 12.0f), -12.0f, 12.0f);
         }
-        else if (params.sidechainMode == SidechainMode::Duck && hasSidechain && scWeight > 0.001f)
+        else if (params.sidechainMode == SidechainMode::Duck && hasSidechain && scAmt01 > 0.001f)
         {
-            desiredGainDb = std::clamp(scDuckOffsetDb, effectiveMinGain, effectiveMaxGain);
+            desiredGainDb = std::clamp(scDuckOffsetDb, effectiveMinGain, 0.0f);
             ridingState = (scLevelDb > noiseFloorDb);
         }
         else if (ridingState)
         {
-            float rawDelta = effectiveTargetDb - detectDb;
-            if (params.gainDirection == GainDirection::BoostOnly)
-                rawDelta = std::max(0.0f, rawDelta);
-            else if (params.gainDirection == GainDirection::CutOnly)
-                rawDelta = std::min(0.0f, rawDelta);
+            if (activelySpeaking && fastActDb >= detectDb - 3.0f)
+            {
+                float rawDelta = effectiveTargetDb - detectDb;
+                if (params.gainDirection == GainDirection::BoostOnly)
+                    rawDelta = std::max(0.0f, rawDelta);
+                else if (params.gainDirection == GainDirection::CutOnly)
+                    rawDelta = std::min(0.0f, rawDelta);
 
-            desiredGainDb = std::clamp(rawDelta * mix01, effectiveMinGain, effectiveMaxGain);
-            lastActiveGainDb = desiredGainDb;
+                desiredGainDb = std::clamp(rawDelta * mix01, effectiveMinGain, effectiveMaxGain);
+                lastActiveGainDb = smoothedGainDb;
+            }
+            else
+            {
+                // During fade-out or 120 ms phrase-gap hold, hold steady instead of boosting the tail
+                desiredGainDb = std::clamp(lastActiveGainDb, effectiveMinGain, effectiveMaxGain);
+            }
         }
         else
         {
@@ -248,9 +271,10 @@ void RiderEngine::process(float* const* mainChannels,
             }
         }
 
-        // Smooth rider gain sample-by-sample (zero zipper noise)
-        smoothedGainDb = gainSmoothAlpha * smoothedGainDb + (1.0f - gainSmoothAlpha) * desiredGainDb;
-        smoothedGainDb = std::clamp(smoothedGainDb, -12.0f, 12.0f);
+        // Smooth fader movement (exponential filter + gentle human slew-rate cap)
+        const float nextExp = gainSmoothAlpha * smoothedGainDb + (1.0f - gainSmoothAlpha) * desiredGainDb;
+        const float delta = std::clamp(nextExp - smoothedGainDb, -maxSlewDbPerSample, maxSlewDbPerSample);
+        smoothedGainDb = std::clamp(smoothedGainDb + delta, -12.0f, 12.0f);
 
         const float totalGainLin = dbToLinear(smoothedGainDb + outputTrimDb);
 
@@ -278,13 +302,12 @@ void RiderEngine::process(float* const* mainChannels,
 
         lookAheadDelay.advance();
 
-        // Output VU envelope
-        const float absOut = std::abs(monoOut);
-        outputVuLinear = vuAlpha * outputVuLinear + (1.0f - vuAlpha) * absOut;
+        // Output VU true RMS envelope
+        outputVuSq = vuAlpha * outputVuSq + (1.0f - vuAlpha) * (monoOut * monoOut);
 
         // Scope accumulation (~83 Hz fixed cadence independent of host buffer size)
-        scopePeakIn = std::max(scopePeakIn, absIn);
-        scopePeakOut = std::max(scopePeakOut, absOut);
+        scopePeakIn = std::max(scopePeakIn, std::abs(monoIn));
+        scopePeakOut = std::max(scopePeakOut, std::abs(monoOut));
         scopeLastGainDb = smoothedGainDb;
         if (ridingState)
             scopeAnyRiding = true;
@@ -305,8 +328,16 @@ void RiderEngine::process(float* const* mainChannels,
         }
     }
 
-    telemetry.inputVuDb = linearToDb(inputVuLinear * 1.41421356f);  // calibrate sine RMS/peak to classic VU
-    telemetry.outputVuDb = linearToDb(outputVuLinear * 1.41421356f);
+    const float inRmsDb = linearToDb(std::sqrt(std::max(0.0f, inputVuSq)));
+    const float outRmsDb = linearToDb(std::sqrt(std::max(0.0f, outputVuSq)));
+
+    // Standard Studio VU calibration: 0 VU = -18 dBFS RMS
+    telemetry.inputRmsDb = inRmsDb;
+    telemetry.outputRmsDb = outRmsDb;
+    telemetry.inputVuDb = inRmsDb + 18.0f;
+    telemetry.outputVuDb = outRmsDb + 18.0f;
+    telemetry.sidechainDb = scLevelDb;
+    telemetry.effectiveTargetDb = lastEffectiveTargetDb;
     telemetry.riderGainDb = smoothedGainDb;
     telemetry.isRiding = ridingState;
     telemetry.sidechainActivity01 = lastScActivity;

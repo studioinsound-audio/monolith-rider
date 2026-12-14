@@ -87,6 +87,8 @@ private:
     juce::Rectangle<float> idleLedBounds;
     juce::Rectangle<float> scLedBounds;
 
+    juce::TooltipWindow tooltipWindow { this, 450 };
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MonolithRiderAudioProcessorEditor)
 };
 } // namespace obelisk::rider

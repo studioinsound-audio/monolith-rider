@@ -13,6 +13,9 @@ ObeliskLookAndFeel::ObeliskLookAndFeel()
     setColour(juce::PopupMenu::textColourId, colors::WarmIvory);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, colors::DeepTeal);
     setColour(juce::PopupMenu::highlightedTextColourId, colors::RoyalGoldBright);
+    setColour(juce::TooltipWindow::backgroundColourId, colors::ObsidianPanel);
+    setColour(juce::TooltipWindow::textColourId, colors::WarmIvory);
+    setColour(juce::TooltipWindow::outlineColourId, colors::RoyalGold);
 }
 
 void ObeliskLookAndFeel::drawRotarySlider(juce::Graphics& g,

@@ -172,8 +172,15 @@ void AnalogVuMeter::paint(juce::Graphics& g)
         g.setColour(colors::Obsidian.withAlpha(0.88f));
         g.setFont(BrandFonts::instance().uiSemiBold(std::clamp(faceBounds.getHeight() * 0.145f, 10.0f, 15.0f)));
         g.drawText(label,
-                   juce::Rectangle<float>(faceBounds.getX(), faceBounds.getY() + faceBounds.getHeight() * 0.62f,
+                   juce::Rectangle<float>(faceBounds.getX(), faceBounds.getY() + faceBounds.getHeight() * 0.58f,
                                           faceBounds.getWidth(), 18.0f),
+                   juce::Justification::centred, false);
+
+        g.setColour(colors::Obsidian.withAlpha(0.55f));
+        g.setFont(BrandFonts::instance().uiSemiBold(std::clamp(faceBounds.getHeight() * 0.082f, 7.5f, 9.5f)));
+        g.drawText("0 VU = -18 dBFS",
+                   juce::Rectangle<float>(faceBounds.getX(), faceBounds.getY() + faceBounds.getHeight() * 0.72f,
+                                          faceBounds.getWidth(), 12.0f),
                    juce::Justification::centred, false);
 
         // Needle with subtle drop shadow

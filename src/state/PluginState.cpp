@@ -6,13 +6,14 @@ namespace obelisk::state
 const std::vector<FactoryPreset>& getFactoryPresets()
 {
     static const std::vector<FactoryPreset> presets = {
-        { "LEAD VOCAL - STUDIO", -21.0f, -48.0f, 52.0f, 100.0f, 40.0f,  0.0f, 0.0f,  6.0f, -6.0f, 0.0f, 80.0f, 14000.0f, 20.0f, 1, 0, 0, 0 },
-        { "LIVE STAGE VOCAL (0MS)", -20.0f, -40.0f, 62.0f, 100.0f, 45.0f, 4.0f, 0.0f, 6.0f, -6.0f, 0.0f, 140.0f, 11000.0f, 25.0f, 0, 0, 0, 1 },
-        { "PODCAST & DIALOG", -22.0f, -50.0f, 42.0f, 100.0f, 55.0f,  0.0f, 0.0f,  9.0f, -6.0f, 0.0f, 100.0f, 10000.0f, 20.0f, 1, 0, 0, 1 },
-        { "GENTLE PHRASE RIDE", -21.0f, -46.0f, 22.0f,  75.0f, 35.0f,  0.0f, 0.0f,  4.5f, -4.5f, 0.0f, 70.0f, 15000.0f, 15.0f, 1, 0, 0, 0 },
-        { "BASS CONSISTENCY", -18.0f, -45.0f, 58.0f, 100.0f, 10.0f,  0.0f, 0.0f,  6.0f, -6.0f, 0.0f, 35.0f, 2200.0f, 20.0f, 1, 0, 0, 1 },
-        { "SIDECHAIN MIX FOLLOW", -21.0f, -46.0f, 50.0f, 100.0f, 40.0f, 7.5f, 0.0f, 8.0f, -4.0f, 0.0f, 80.0f, 14000.0f, 18.0f, 1, 1, 0, 0 },
-        { "VOCAL DUCKING (SC)", -21.0f, -46.0f, 68.0f, 100.0f, 25.0f, 8.0f, 0.0f, 0.0f, -9.0f, 0.0f, 60.0f, 16000.0f, 65.0f, 1, 2, 1, 0 }
+        // Gentle studio defaults: 0 VU (-18 dBFS RMS), +/-3 dB gentle ride, 0% Ear Weight, 0% SC
+        { "LEAD VOCAL - STUDIO",    -18.0f, -42.0f, 40.0f, 100.0f,  0.0f,   0.0f, 0.0f, 3.0f, -3.0f, 0.0f,  80.0f, 14000.0f, 20.0f, 1, 0, 0, 0 },
+        { "LIVE STAGE VOCAL (0MS)", -18.0f, -38.0f, 55.0f, 100.0f, 25.0f,  35.0f, 0.0f, 4.5f, -4.5f, 0.0f, 140.0f, 11000.0f, 25.0f, 0, 0, 0, 1 },
+        { "PODCAST & DIALOG",       -18.0f, -46.0f, 35.0f, 100.0f, 30.0f,   0.0f, 0.0f, 6.0f, -4.5f, 0.0f, 100.0f, 10000.0f, 20.0f, 1, 0, 0, 1 },
+        { "GENTLE PHRASE RIDE",     -18.0f, -44.0f, 20.0f,  75.0f,  0.0f,   0.0f, 0.0f, 3.0f, -3.0f, 0.0f,  70.0f, 15000.0f, 15.0f, 1, 0, 0, 0 },
+        { "BASS CONSISTENCY",       -18.0f, -44.0f, 48.0f, 100.0f,  0.0f,   0.0f, 0.0f, 4.0f, -4.0f, 0.0f,  35.0f,  2200.0f, 20.0f, 1, 0, 0, 1 },
+        { "SIDECHAIN MIX FOLLOW",   -18.0f, -42.0f, 40.0f, 100.0f, 20.0f,  65.0f, 0.0f, 4.5f, -3.0f, 0.0f,  80.0f, 14000.0f, 18.0f, 1, 1, 0, 0 },
+        { "VOCAL DUCKING (SC)",     -18.0f, -42.0f, 62.0f, 100.0f,  0.0f,  70.0f, 0.0f, 0.0f, -6.0f, 0.0f,  60.0f, 16000.0f, 65.0f, 1, 2, 1, 0 }
     };
     return presets;
 }
@@ -38,17 +39,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { params::targetDb, 1 }, "Target",
-        juce::NormalisableRange<float>(-42.0f, 0.0f, 0.1f), -21.0f,
+        juce::NormalisableRange<float>(-42.0f, 0.0f, 0.1f), -18.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { params::noiseFloorDb, 1 }, "Noise Floor",
-        juce::NormalisableRange<float>(-72.0f, -6.0f, 0.1f), -48.0f,
+        juce::ParameterID { params::noiseFloorDb, 1 }, "Activity Floor",
+        juce::NormalisableRange<float>(-72.0f, -6.0f, 0.1f), -42.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { params::speed, 1 }, "Speed",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 52.0f,
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 40.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctString)));
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -57,14 +58,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctString)));
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { params::perceptual, 1 }, "Perceptual",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 40.0f,
+        juce::ParameterID { params::perceptual, 1 }, "Ear Weight",
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 0.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctString)));
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { params::sidechainSens, 1 }, "Sidechain",
-        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctString)));
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { params::outputDb, 1 }, "Output",
@@ -78,12 +79,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { params::rangeMaxDb, 1 }, "Range Max",
-        juce::NormalisableRange<float>(-11.0f, 12.0f, 0.1f), 6.0f,
+        juce::NormalisableRange<float>(-11.0f, 12.0f, 0.1f), 3.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { params::rangeMinDb, 1 }, "Range Min",
-        juce::NormalisableRange<float>(-12.0f, 11.0f, 0.1f), -6.0f,
+        juce::NormalisableRange<float>(-12.0f, 11.0f, 0.1f), -3.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -187,12 +188,12 @@ void AutomationBridge::attachParameter(juce::RangedAudioParameter* param) noexce
     riderParam = param;
 }
 
-void AutomationBridge::update(dsp::AutomationMode mode, float engineGainDb)
+void AutomationBridge::update(dsp::AutomationMode mode, float engineGainDb, bool transportPlaying)
 {
     if (riderParam == nullptr)
         return;
 
-    if (mode != dsp::AutomationMode::Write)
+    if (mode != dsp::AutomationMode::Write || !transportPlaying)
     {
         endGestureIfActive();
         return;
@@ -207,7 +208,7 @@ void AutomationBridge::update(dsp::AutomationMode mode, float engineGainDb)
 
     const float clampedDb = std::clamp(engineGainDb, -12.0f, 12.0f);
     const float norm = riderParam->convertTo0to1(clampedDb);
-    if (lastSentNormalized < 0.0f || std::abs(norm - lastSentNormalized) > 0.0005f)
+    if (lastSentNormalized < 0.0f || std::abs(norm - lastSentNormalized) > 0.002f)
     {
         riderParam->setValueNotifyingHost(norm);
         lastSentNormalized = norm;

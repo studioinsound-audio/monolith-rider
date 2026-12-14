@@ -51,17 +51,17 @@ enum class ListenMode : int
 
 struct RiderParams
 {
-    float targetDb = -21.0f;          // -42 .. 0 dBFS
-    float noiseFloorDb = -48.0f;      // -72 .. -6 dBFS
-    float speed = 50.0f;              // 0 .. 100 %
+    float targetDb = -18.0f;          // -42 .. 0 dBFS RMS
+    float noiseFloorDb = -42.0f;      // -72 .. -6 dBFS (Activity Floor)
+    float speed = 40.0f;              // 0 .. 100 %
     float mix = 100.0f;               // 0 .. 100 %
-    float perceptual = 35.0f;         // 0 .. 100 %
-    float sidechainSens = 0.0f;       // -12 .. +12 dB (0 = off/neutral, >0 follow/duck strength)
+    float perceptual = 0.0f;          // 0 .. 100 % (Ear Weight)
+    float sidechainSens = 0.0f;       // 0 .. 100 % (Mix / Sidechain Follow/Duck blend)
     float outputDb = 0.0f;            // -12 .. +12 dB
-    float rangeMaxDb = 6.0f;          // -11 .. +12 dB
-    float rangeMinDb = -6.0f;         // -12 .. +11 dB
+    float rangeMaxDb = 3.0f;          // -11 .. +12 dB
+    float rangeMinDb = -3.0f;         // -12 .. +11 dB
     float idleGainDb = 0.0f;          // -12 .. +12 dB
-    float detectorHpHz = 60.0f;       // 20 .. 1000 Hz
+    float detectorHpHz = 80.0f;       // 20 .. 1000 Hz
     float detectorLpHz = 14000.0f;    // 1000 .. 20000 Hz
     float sidechainSpeed = 20.0f;     // 0 .. 100 %
 
@@ -87,8 +87,12 @@ struct ScopeFrame
 
 struct RiderTelemetry
 {
-    float inputVuDb = kMinDb;
-    float outputVuDb = kMinDb;
+    float inputVuDb = -24.0f;         // Classic Studio VU (0 VU = -18 dBFS RMS)
+    float outputVuDb = -24.0f;        // Classic Studio VU (0 VU = -18 dBFS RMS)
+    float inputRmsDb = kMinDb;        // True dBFS RMS
+    float outputRmsDb = kMinDb;       // True dBFS RMS
+    float sidechainDb = kMinDb;       // Sidechain RMS dBFS
+    float effectiveTargetDb = -18.0f; // Target after Sidechain Follow modulation
     float riderGainDb = 0.0f;
     float sidechainActivity01 = 0.0f;
     bool isRiding = false;
@@ -99,7 +103,8 @@ struct RiderTelemetry
 
 /**
  * Pure headless DSP engine for MONOLITH RIDER.
- * Strictly real-time safe: zero allocations, zero locks, zero UI includes.
+ * True transparent fader-hand riding (zero compression/peak squashing),
+ * 0 VU = -18 dBFS RMS ballistics, and lock-free real-time execution.
  */
 class RiderEngine
 {
@@ -128,8 +133,9 @@ private:
 
     float smoothedGainDb = 0.0f;
     float lastActiveGainDb = 0.0f;
-    float inputVuLinear = 0.0f;
-    float outputVuLinear = 0.0f;
+    float fastActivitySq = 0.0f;
+    float inputVuSq = 0.0f;
+    float outputVuSq = 0.0f;
     float scLevelDb = kMinDb;
 
     bool ridingState = false;

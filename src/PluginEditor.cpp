@@ -19,11 +19,11 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
       apvts(proc.getAPVTS()),
       oscilloscope(proc),
       targetKnob("TARGET", apvts, state::params::targetDb, "dB"),
-      noiseKnob("NOISE", apvts, state::params::noiseFloorDb, "dB"),
+      noiseKnob("FLOOR", apvts, state::params::noiseFloorDb, "dB"),
       speedKnob("SPEED", apvts, state::params::speed, "%"),
       mixKnob("MIX", apvts, state::params::mix, "%"),
-      perceptualKnob("PERCEPTUAL", apvts, state::params::perceptual, "%"),
-      sidechainKnob("SIDECHAIN", apvts, state::params::sidechainSens, "dB"),
+      perceptualKnob("EAR WEIGHT", apvts, state::params::perceptual, "%"),
+      sidechainKnob("SIDECHAIN", apvts, state::params::sidechainSens, "%"),
       outputKnob("OUTPUT", apvts, state::params::outputDb, "dB"),
       advancedDrawer(proc)
 {
@@ -100,6 +100,27 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     for (auto* k : { &targetKnob, &noiseKnob, &speedKnob, &mixKnob, &perceptualKnob, &sidechainKnob, &outputKnob })
         addAndMakeVisible(*k);
 
+    targetKnob.setTooltipText("TARGET (dBFS RMS): Nivel alvo da voz. Padrao -18 dBFS = 0 VU na mesa analogica. Ajuste para manter a estrutura de ganho original.");
+    noiseKnob.setTooltipText("ACTIVITY FLOOR (dBFS): Nivel minimo de voz ativa. Abaixo dele o fader entra em Idle e nao tenta levantar respiracoes ou silencio.");
+    speedKnob.setTooltipText("SPEED (%): Velocidade da mao no fader. Baixo = fraseado longo e suave; Alto = acompanhamento rapido palavra por palavra.");
+    mixKnob.setTooltipText("MIX (%): Intensidade do movimento automatico do Rider (0% = desligado, 100% = atuacao completa).");
+    perceptualKnob.setTooltipText("EAR WEIGHT (%): Ponderacao auditiva (curva K-weighting compensada a 1 kHz). Foca na presenca percebida pelo ouvido sem alterar o ganho medio.");
+    sidechainKnob.setTooltipText("SIDECHAIN (%): Quanto o volume da Mix/Sidechain controla o Target (Follow) ou atenua o canal (Duck). 0% = usa apenas o Target manual.");
+    outputKnob.setTooltipText("OUTPUT (dB): Trim de ganho final pos-riding.");
+
+    liveModeBtn.setTooltip("LIVE 0ms: Latencia zero real para palco ou gravacao monitorada.");
+    studioModeBtn.setTooltip("STUDIO: Look-ahead de 10 ms para antecipar frases sem comprimir transientes.");
+    advDrawerBtn.setTooltip("ADV: Abre controles finos de Range Min/Max, Idle Mode, Filtros HP/LP e Listen.");
+    autoOffBtn.setTooltip("OFF: Motor interno controla o fader sem ler nem gravar automacao na DAW.");
+    autoWriteBtn.setTooltip("WRITE: Envia os movimentos suaves do Rider para a trilha de automacao da DAW enquanto o play estiver rodando.");
+    autoReadBtn.setTooltip("READ: Desliga o motor interno e segue a curva gravada na DAW.");
+    dirBothBtn.setTooltip("BOTH: Permite aumentar trechos baixos e abaixar trechos altos.");
+    dirBoostBtn.setTooltip("BOOST: Apenas aumenta trechos baixos (nunca reduz abaixo de 0 dB).");
+    dirCutBtn.setTooltip("CUT: Apenas reduz trechos altos (nunca sobe acima de 0 dB).");
+    scFollowBtn.setTooltip("FOLLOW: O Target da voz acompanha o volume geral do bus Sidechain.");
+    scDuckBtn.setTooltip("DUCK: Atenua o canal principal proporcionalmente quando o Sidechain toca.");
+    riderFader.setTooltip("RIDER FADER: Fader motorizado de mesa analogica. Segure com o mouse para assumir manualmente ou duplo clique no visor dB.");
+
     // Footer: Automation, Gain Direction, Sidechain Mode
     autoOffBtn.onClick   = [this] { setChoiceParameter(state::params::automationMode, 0); };
     autoWriteBtn.onClick = [this] { setChoiceParameter(state::params::automationMode, 1); };
@@ -137,7 +158,11 @@ MonolithRiderAudioProcessorEditor::~MonolithRiderAudioProcessorEditor()
 void MonolithRiderAudioProcessorEditor::setChoiceParameter(const char* paramId, int index)
 {
     if (auto* p = apvts.getParameter(paramId))
+    {
+        p->beginChangeGesture();
         p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(index)));
+        p->endChangeGesture();
+    }
     syncUiFromProcessorState();
 }
 
@@ -238,6 +263,7 @@ void MonolithRiderAudioProcessorEditor::timerCallback()
         oscilloscope.pushFrames(batch.data(), pulled);
 
     oscilloscope.tickVisuals();
+    syncUiFromProcessorState();
 
     const bool nextRide = processor.isRidingActive();
     const bool nextClip = processor.isClipLatched();

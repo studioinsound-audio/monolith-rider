@@ -23,9 +23,12 @@ OscilloscopeDisplay::OscilloscopeDisplay(MonolithRiderAudioProcessor& proc)
         repaint();
     };
     addAndMakeVisible(autoLearnButton);
+    autoLearnButton.setTooltip("AUTO LEARN: Escuta o audio enquanto a DAW toca, mede os trechos baixos e altos (ate +/-3 dB) e calibra Target e Activity Floor sem alterar a estrutura de ganho.");
 
     outModeButton.setToggleState(true, juce::dontSendNotification);
     diffModeButton.setToggleState(false, juce::dontSendNotification);
+    outModeButton.setTooltip("OUT: Exibe a forma de onda de saida nivelada.");
+    diffModeButton.setTooltip("DIFF: Destaca as curvas de Boost (verde) e Cut (cobre) aplicadas pelo Rider.");
 
     outModeButton.onClick = [this]
     {
@@ -71,6 +74,10 @@ void OscilloscopeDisplay::tickVisuals() noexcept
     {
         autoLearnButton.setButtonText("AUTO LEARN");
         autoLearnButton.setToggleState(false, juce::dontSendNotification);
+        repaint();
+    }
+    else if (processor.getSidechainDb() > -60.0f)
+    {
         repaint();
     }
 }
@@ -260,8 +267,57 @@ void OscilloscopeDisplay::paint(juce::Graphics& g)
         drawGuideLine(targetY, ui::colors::RoyalGoldBright, "TARGET", targetDb,
                       currentDrag == DragTarget::TargetLine || hoveredLine == DragTarget::TargetLine);
         drawGuideLine(noiseY, ui::colors::RoyalGoldDim.interpolatedWith(ui::colors::CutCopper, 0.35f),
-                      "NOISE FLOOR", noiseDb,
+                      "ACTIVITY FLOOR", noiseDb,
                       currentDrag == DragTarget::NoiseFloorLine || hoveredLine == DragTarget::NoiseFloorLine);
+
+        // Live Sidechain Mix Reference & Effective Target lines
+        const float scDb = processor.getSidechainDb();
+        const float scSens = apvts.getRawParameterValue(state::params::sidechainSens)->load();
+        const float effTargetDb = processor.getEffectiveTargetDb();
+        if (scDb > -60.0f)
+        {
+            const float scY = dbToScreenY(scDb);
+            const float dashLengths[2] = { 6.0f, 4.0f };
+            g.setColour(ui::colors::DeepTeal.brighter(0.45f));
+            g.drawDashedLine(juce::Line<float>(scr.getX() + 14.0f, scY, scr.getRight() - 14.0f, scY),
+                             dashLengths, 2, 1.4f);
+            g.setFont(ui::BrandFonts::instance().uiSemiBold(9.5f));
+            g.drawText("MIX SC " + juce::String(scDb, 1) + " dBFS",
+                       juce::Rectangle<float>(scr.getRight() - 165.0f, scY - 14.0f, 150.0f, 13.0f),
+                       juce::Justification::centredRight, false);
+
+            if (scSens > 0.5f && std::abs(effTargetDb - targetDb) > 0.25f)
+            {
+                const float effY = dbToScreenY(effTargetDb);
+                g.setColour(ui::colors::EmeraldGlow.withAlpha(0.85f));
+                g.drawDashedLine(juce::Line<float>(scr.getX() + 14.0f, effY, scr.getRight() - 14.0f, effY),
+                                 dashLengths, 2, 1.3f);
+                g.drawText("EFF TARGET " + juce::String(effTargetDb, 1) + " dB",
+                           juce::Rectangle<float>(scr.getRight() - 175.0f, effY + 1.0f, 160.0f, 13.0f),
+                           juce::Justification::centredRight, false);
+            }
+        }
+
+        // Top-left live RMS structure readout
+        {
+            const float inRms = processor.getInputRmsDb();
+            const float outRms = processor.getOutputRmsDb();
+            auto fmtDb = [](float db) -> juce::String
+            {
+                return (db <= -90.0f) ? "-inf" : juce::String(db, 1);
+            };
+            juce::String rmsLine = "IN: " + fmtDb(inRms) + " dBFS  |  OUT: " + fmtDb(outRms) + " dBFS";
+            if (scDb > -60.0f)
+                rmsLine += "  |  SC: " + fmtDb(scDb) + " dBFS";
+
+            const auto badge = juce::Rectangle<float>(scr.getX() + 10.0f, scr.getY() + 7.0f,
+                                                      std::max(180.0f, scr.getWidth() - 238.0f), 18.0f);
+            g.setColour(ui::colors::Obsidian.withAlpha(0.68f));
+            g.fillRoundedRectangle(badge, 3.0f);
+            g.setColour(ui::colors::WarmIvory.withAlpha(0.86f));
+            g.setFont(ui::BrandFonts::instance().uiSemiBold(9.5f));
+            g.drawText(rmsLine, badge.reduced(6.0f, 0.0f), juce::Justification::centredLeft, false);
+        }
 
         // Live Auto-Learn listening status overlay
         if (processor.isAutoLearnActive())

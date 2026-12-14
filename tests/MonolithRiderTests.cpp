@@ -1,4 +1,5 @@
 #include "../src/PluginProcessor.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -37,14 +38,14 @@ void setParam(MonolithRiderAudioProcessor& proc, const char* id, float plainValu
         param->setValueNotifyingHost(param->convertTo0to1(plainValue));
 }
 
-void processBlocks(MonolithRiderAudioProcessor& proc, float amp, int numBlocks, int blockSize = 512, double sr = 48000.0)
+void processBlocks(MonolithRiderAudioProcessor& proc, float amp, int numBlocks, int blockSize = 512, double sr = 48000.0, double freqHz = 1000.0)
 {
     juce::AudioBuffer<float> buf(2, blockSize);
     juce::MidiBuffer midi;
     double phase = 0.0;
+    const double inc = 2.0 * 3.14159265358979323846 * freqHz / sr;
     for (int b = 0; b < numBlocks; ++b)
     {
-        const double inc = 2.0 * 3.14159265358979323846 * 330.0 / sr;
         for (int i = 0; i < blockSize; ++i)
         {
             const float s = amp * static_cast<float>(std::sin(phase));
@@ -64,7 +65,6 @@ void testSanitizationAndHostFuzzing()
     proc.prepareToPlay(48000.0, 512);
     juce::MidiBuffer midi;
 
-    // NaN, +Inf, -Inf, denormal, +40 dB spike
     {
         juce::AudioBuffer<float> buf(2, 128);
         for (int i = 0; i < 128; ++i)
@@ -74,7 +74,7 @@ void testSanitizationAndHostFuzzing()
             else if (i % 5 == 1) v = std::numeric_limits<float>::infinity();
             else if (i % 5 == 2) v = -std::numeric_limits<float>::infinity();
             else if (i % 5 == 3) v = 1.0e-38f;
-            else v = 100.0f; // +40 dB garbage spike
+            else v = 100.0f;
             buf.setSample(0, i, v);
             buf.setSample(1, i, v);
         }
@@ -85,7 +85,6 @@ void testSanitizationAndHostFuzzing()
                 expect(std::isfinite(buf.getSample(ch, i)), "Output contains NaN/Inf after fuzz input");
     }
 
-    // Sudden blockSize = 1 and blockSize = 4096 (> prepared 512)
     {
         juce::AudioBuffer<float> tiny(2, 1);
         tiny.setSample(0, 0, 0.2f);
@@ -120,19 +119,17 @@ void testCoreLevelingConvergesTowardTarget()
     setParam(proc, pIds::rangeMinDb, -12.0f);
     setParam(proc, pIds::outputDb, 0.0f);
 
-    // Quiet signal (~ -28 dBFS peak -> ~ -31 dBFS RMS) should be boosted positively
-    const float quietAmp = obelisk::dsp::dbToLinear(-28.0f);
-    processBlocks(proc, quietAmp, 120);
+    const float quietAmp = obelisk::dsp::dbToLinear(-28.0f) * 1.41421356f;
+    processBlocks(proc, quietAmp, 180);
     expect(proc.getRiderGainDb() > 4.0f, "Quiet signal should receive significant positive boost");
-    expect(proc.isRidingActive(), "Signal above noise floor should enter Ride state");
+    expect(proc.isRidingActive(), "Signal above activity floor should enter Ride state");
 
-    // Loud signal (~ -6 dBFS peak) should be attenuated negatively
-    const float loudAmp = obelisk::dsp::dbToLinear(-6.0f);
-    processBlocks(proc, loudAmp, 120);
+    const float loudAmp = obelisk::dsp::dbToLinear(-6.0f) * 1.41421356f;
+    processBlocks(proc, loudAmp, 220);
     expect(proc.getRiderGainDb() < -4.0f, "Loud signal should receive significant negative attenuation");
 }
 
-// 3. Noise Floor & Idle Modes (Return, Hold, Soft Gate)
+// 3. Activity Floor & Idle Modes (Return, Hold, Soft Gate)
 void testNoiseFloorAndIdleModes()
 {
     std::cout << "[TEST 3] NoiseFloorAndIdleModes\n";
@@ -147,29 +144,29 @@ void testNoiseFloorAndIdleModes()
     setParam(proc, pIds::rangeMinDb, -12.0f);
     setParam(proc, pIds::idleGainDb, 0.0f);
 
-    const float quietVoice = obelisk::dsp::dbToLinear(-28.0f);
-    const float roomNoise = obelisk::dsp::dbToLinear(-55.0f);
+    const float quietVoice = obelisk::dsp::dbToLinear(-28.0f) * 1.41421356f;
+    const float roomNoise = obelisk::dsp::dbToLinear(-55.0f) * 1.41421356f;
 
     // Return mode -> returns to idleGain (0 dB)
     setParam(proc, pIds::idleMode, 0.0f);
-    processBlocks(proc, quietVoice, 100);
+    processBlocks(proc, quietVoice, 180);
     expect(proc.getRiderGainDb() > 3.0f, "Active voice should boost before idle test");
-    processBlocks(proc, roomNoise, 120);
-    expect(!proc.isRidingActive(), "Signal below noise floor must transition to Idle");
+    processBlocks(proc, roomNoise, 240);
+    expect(!proc.isRidingActive(), "Signal below activity floor must transition to Idle");
     expect(std::abs(proc.getRiderGainDb() - 0.0f) < 0.8f, "Idle Return mode must return to idleGainDb");
 
     // Hold mode -> holds last active positive gain
     setParam(proc, pIds::idleMode, 1.0f);
-    processBlocks(proc, quietVoice, 100);
+    processBlocks(proc, quietVoice, 180);
     const float activeGainBeforePause = proc.getRiderGainDb();
-    processBlocks(proc, roomNoise, 100);
-    expect(!proc.isRidingActive(), "Signal below noise floor must exit Ride in Hold mode");
+    processBlocks(proc, roomNoise, 200);
+    expect(!proc.isRidingActive(), "Signal below activity floor must exit Ride in Hold mode");
     expect(std::abs(proc.getRiderGainDb() - activeGainBeforePause) < 1.0f, "Idle Hold mode must preserve active gain");
 
     // Soft Gate mode -> moves down toward rangeMinDb (-12 dB)
     setParam(proc, pIds::idleMode, 2.0f);
-    processBlocks(proc, quietVoice, 80);
-    processBlocks(proc, roomNoise, 140);
+    processBlocks(proc, quietVoice, 140);
+    processBlocks(proc, roomNoise, 260);
     expect(proc.getRiderGainDb() < -6.0f, "Idle Soft Gate mode must attenuate during silence");
 }
 
@@ -189,16 +186,16 @@ void testGainDirectionConstraints()
 
     // Boost Only on very loud signal (-4 dBFS) must NEVER cut below 0 dB
     setParam(proc, pIds::gainDirection, 1.0f);
-    processBlocks(proc, obelisk::dsp::dbToLinear(-4.0f), 100);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-4.0f), 180);
     expect(proc.getRiderGainDb() >= -0.05f, "Boost Only must never apply negative cut");
 
     // Cut Only on very quiet signal (-34 dBFS) must NEVER boost above 0 dB
     setParam(proc, pIds::gainDirection, 2.0f);
-    processBlocks(proc, obelisk::dsp::dbToLinear(-34.0f), 100);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-34.0f), 180);
     expect(proc.getRiderGainDb() <= 0.05f, "Cut Only must never apply positive boost");
 }
 
-// 5. Sidechain Follow & Duck
+// 5. Sidechain Follow (Mix Volume Reference) & Duck
 void testSidechainFollowAndDuck()
 {
     std::cout << "[TEST 5] SidechainFollowAndDuck\n";
@@ -212,17 +209,19 @@ void testSidechainFollowAndDuck()
     setParam(proc, pIds::noiseFloorDb, -54.0f);
     setParam(proc, pIds::speed, 95.0f);
     setParam(proc, pIds::sidechainSpeed, 95.0f);
-    setParam(proc, pIds::sidechainSens, 12.0f);
+    setParam(proc, pIds::sidechainSens, 100.0f);
     setParam(proc, pIds::perceptual, 0.0f);
     setParam(proc, pIds::rangeMaxDb, 12.0f);
     setParam(proc, pIds::rangeMinDb, -12.0f);
 
-    auto runWithSc = [&](float mainAmp, float scAmp) -> float
+    auto runWithSc = [&](float mainRmsDb, float scRmsDb) -> float
     {
+        const float mainAmp = obelisk::dsp::dbToLinear(mainRmsDb) * 1.41421356f;
+        const float scAmp = obelisk::dsp::dbToLinear(scRmsDb) * 1.41421356f;
         juce::AudioBuffer<float> buf(4, 512);
         juce::MidiBuffer midi;
         double phM = 0.0, phS = 0.0;
-        for (int b = 0; b < 120; ++b)
+        for (int b = 0; b < 200; ++b)
         {
             for (int i = 0; i < 512; ++i)
             {
@@ -240,15 +239,15 @@ void testSidechainFollowAndDuck()
         return proc.getRiderGainDb();
     };
 
-    // Follow mode: louder sidechain lifts effective target -> higher rider gain
+    // Follow mode: 100% Sidechain tracks mix RMS directly (-32 dBFS SC vs -12 dBFS SC)
     setParam(proc, pIds::sidechainMode, 0.0f);
-    const float gQuietSc = runWithSc(obelisk::dsp::dbToLinear(-22.0f), obelisk::dsp::dbToLinear(-32.0f));
-    const float gLoudSc  = runWithSc(obelisk::dsp::dbToLinear(-22.0f), obelisk::dsp::dbToLinear(-10.0f));
-    expect(gLoudSc > gQuietSc + 4.0f, "Follow sidechain must raise vocal gain when mix grows louder");
+    const float gQuietSc = runWithSc(-22.0f, -32.0f);
+    const float gLoudSc  = runWithSc(-22.0f, -12.0f);
+    expect(gLoudSc > gQuietSc + 8.0f, "Follow sidechain must shift vocal Target to match mix volume");
 
-    // Duck mode: louder sidechain ducks main signal negatively
+    // Duck mode: louder sidechain attenuates main signal negatively
     setParam(proc, pIds::sidechainMode, 1.0f);
-    const float gDuck = runWithSc(obelisk::dsp::dbToLinear(-16.0f), obelisk::dsp::dbToLinear(-8.0f));
+    const float gDuck = runWithSc(-16.0f, -10.0f);
     expect(gDuck < -4.0f, "Duck sidechain must attenuate main signal when sidechain is hot");
 }
 
@@ -258,22 +257,20 @@ void testLatencyAndIdempotency()
     std::cout << "[TEST 6] LatencyAndIdempotency\n";
     MonolithRiderAudioProcessor proc;
 
-    setParam(proc, pIds::latencyMode, 0.0f); // Live 0ms
+    setParam(proc, pIds::latencyMode, 0.0f);
     proc.prepareToPlay(48000.0, 512);
     expect(proc.getLatencySamples() == 0, "Live 0ms mode must report exactly 0 latency samples");
 
-    setParam(proc, pIds::latencyMode, 1.0f); // Studio Look-Ahead
+    setParam(proc, pIds::latencyMode, 1.0f);
     proc.prepareToPlay(48000.0, 512);
     const int studioLatency = proc.getLatencySamples();
     expect(studioLatency > 0, "Studio mode must report > 0 look-ahead latency samples");
 
-    // Idempotent double prepareToPlay & double releaseResources
     proc.prepareToPlay(48000.0, 512);
     expect(proc.getLatencySamples() == studioLatency, "Calling prepareToPlay twice must remain idempotent");
     proc.releaseResources();
     proc.releaseResources();
 
-    // State save & double restore idempotency
     setParam(proc, pIds::targetDb, -15.5f);
     setParam(proc, pIds::noiseFloorDb, -42.5f);
     juce::MemoryBlock stateMem;
@@ -286,7 +283,6 @@ void testLatencyAndIdempotency()
     const float restoredTarget = proc.getAPVTS().getRawParameterValue(pIds::targetDb)->load();
     expect(std::abs(restoredTarget - (-15.5f)) < 0.05f, "Double setStateInformation must restore exact Target");
 
-    // Malformed XML / garbage bytes must not crash or corrupt valid state
     const char garbage[] = "<NOT_VALID_XML><<<corrupt";
     proc.setStateInformation(garbage, static_cast<int>(sizeof(garbage)));
     const float targetAfterGarbage = proc.getAPVTS().getRawParameterValue(pIds::targetDb)->load();
@@ -300,33 +296,31 @@ void testContinuousAutoLearnCalibration()
     MonolithRiderAudioProcessor proc;
     proc.prepareToPlay(48000.0, 512);
 
-    // Silence Auto-Learn must remain safe & invalid (no NaN, doesn't overwrite)
-    setParam(proc, pIds::targetDb, -21.0f);
+    setParam(proc, pIds::targetDb, -18.0f);
     proc.startAutoLearn();
-    proc.startAutoLearn(); // idempotent restart
+    proc.startAutoLearn();
     processBlocks(proc, 0.0f, 30);
     const auto silenceCalib = proc.stopAndApplyAutoLearn();
     expect(!silenceCalib.valid, "Auto-Learn on silence must report invalid without corrupting parameters");
-    expect(std::abs(proc.getAPVTS().getRawParameterValue(pIds::targetDb)->load() - (-21.0f)) < 0.05f,
+    expect(std::abs(proc.getAPVTS().getRawParameterValue(pIds::targetDb)->load() - (-18.0f)) < 0.05f,
            "Silent Auto-Learn must leave Target unchanged");
 
-    // Dynamic vocal-like stream: alternating -26 dBFS soft phrases, -10 dBFS loud phrases, -58 dBFS noise gaps
     proc.startAutoLearn();
-    processBlocks(proc, obelisk::dsp::dbToLinear(-58.0f), 30);
-    processBlocks(proc, obelisk::dsp::dbToLinear(-26.0f), 60);
-    processBlocks(proc, obelisk::dsp::dbToLinear(-10.0f), 60);
-    processBlocks(proc, obelisk::dsp::dbToLinear(-58.0f), 25);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-58.0f) * 1.41421356f, 40);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-24.0f) * 1.41421356f, 90);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-12.0f) * 1.41421356f, 90);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-58.0f) * 1.41421356f, 40);
     const auto calib = proc.stopAndApplyAutoLearn();
 
     expect(calib.valid, "Auto-Learn on dynamic vocal signal must produce valid calibration");
-    expect(calib.targetDb > -26.0f && calib.targetDb < -10.0f,
-           "Auto-Learn Target must land near midpoint between soft (-26 dB) and loud (-10 dB) phrases");
-    expect(calib.noiseFloorDb < -26.0f && calib.noiseFloorDb > -60.0f,
-           "Auto-Learn Noise Floor must sit safely below active soft phrases");
+    expect(calib.targetDb > -25.0f && calib.targetDb < -11.5f,
+           "Auto-Learn Target must preserve gain structure between soft and loud phrases");
+    expect(calib.noiseFloorDb < -24.0f && calib.noiseFloorDb > -61.0f,
+           "Auto-Learn Activity Floor must sit safely below active soft phrases");
     expect(!proc.isAutoLearnActive(), "Auto-Learn must deactivate after stopAndApplyAutoLearn()");
 }
 
-// 8. Concurrent Audio & UI Stress (Race Condition Verification)
+// 8. Concurrent Audio & UI Stress
 void testConcurrentAudioAndUiStress()
 {
     std::cout << "[TEST 8] ConcurrentAudioAndUiStress\n";
@@ -389,29 +383,209 @@ void testAutomationModeTransitionsAndGestureCleanup()
     setParam(proc, pIds::noiseFloorDb, -50.0f);
     setParam(proc, pIds::speed, 90.0f);
 
-    // Switch to Write -> process audio -> tick automation -> gesture active
     setParam(proc, pIds::automationMode, 1.0f);
-    processBlocks(proc, obelisk::dsp::dbToLinear(-28.0f), 40);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-28.0f) * 1.41421356f, 60);
     proc.processAutomationTick();
     expect(proc.isAutomationGestureActive(), "Write mode tick must begin change gesture");
 
-    // Idempotent second tick in Write mode
     proc.processAutomationTick();
     expect(proc.isAutomationGestureActive(), "Repeated Write tick must keep gesture cleanly active");
 
-    // Switch to Read -> gesture must close cleanly and follow host parameter
     setParam(proc, pIds::automationMode, 2.0f);
     proc.processAutomationTick();
     expect(!proc.isAutomationGestureActive(), "Switching to Read must end automation gesture");
 
     setParam(proc, pIds::riderGainDb, -7.5f);
-    processBlocks(proc, obelisk::dsp::dbToLinear(-20.0f), 80);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-20.0f) * 1.41421356f, 180);
     expect(std::abs(proc.getRiderGainDb() - (-7.5f)) < 0.6f, "Read mode must obey host riderGainDb parameter");
 
-    // Switch back to Write and exit via destructor (RAII cleanup must not crash or leak)
     setParam(proc, pIds::automationMode, 1.0f);
     proc.processAutomationTick();
     expect(proc.isAutomationGestureActive(), "Write mode re-entered cleanly");
+}
+
+// 10. Unity Gain Structure & Studio 0 VU Calibration (Zero Mystery +3 dB Boost)
+void testUnityGainStructureNoMysteryBoost()
+{
+    std::cout << "[TEST 10] UnityGainStructureNoMysteryBoost\n";
+    MonolithRiderAudioProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+
+    setParam(proc, pIds::targetDb, -18.0f);
+    setParam(proc, pIds::noiseFloorDb, -42.0f);
+    setParam(proc, pIds::speed, 40.0f);
+    setParam(proc, pIds::mix, 100.0f);
+    setParam(proc, pIds::outputDb, 0.0f);
+
+    const float ampMinus18Rms = obelisk::dsp::dbToLinear(-18.0f) * 1.41421356f;
+
+    // 0% Ear Weight
+    setParam(proc, pIds::perceptual, 0.0f);
+    processBlocks(proc, ampMinus18Rms, 220, 512, 48000.0, 1000.0);
+    expect(std::abs(proc.getRiderGainDb()) < 0.35f, "Unity -18 dBFS RMS must apply ~0 dB gain (0% Ear Weight)");
+    expect(std::abs(proc.getOutputVuDb()) < 0.6f, "Output VU must read ~0 VU for -18 dBFS RMS output");
+
+    // 100% Ear Weight (unity-gain matched at 1 kHz)
+    setParam(proc, pIds::perceptual, 100.0f);
+    processBlocks(proc, ampMinus18Rms, 220, 512, 48000.0, 1000.0);
+    expect(std::abs(proc.getRiderGainDb()) < 0.45f, "Unity -18 dBFS RMS must remain ~0 dB at 100% Ear Weight");
+}
+
+// 11. Preserves Transients (True Fader-Hand Riding, NOT a Compressor)
+void testPreservesTransientsNotACompressor()
+{
+    std::cout << "[TEST 11] PreservesTransientsNotACompressor\n";
+    MonolithRiderAudioProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    // Default LEAD VOCAL - STUDIO preset (speed=40%, studio lookahead, range +/-3 dB)
+
+    const double sr = 48000.0;
+    const int blockSize = 512;
+    const int totalBlocks = 180;
+    juce::AudioBuffer<float> buf(2, blockSize);
+    juce::MidiBuffer midi;
+
+    double inPeak = 0.0, inSq = 0.0, outPeak = 0.0, outSq = 0.0;
+    long long measuredSamples = 0;
+    double phase = 0.0;
+    const double inc = 2.0 * 3.14159265358979323846 * 440.0 / sr;
+
+    int sampleIdx = 0;
+    for (int b = 0; b < totalBlocks; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i)
+        {
+            // Repeat 30 ms loud consonant/transient burst (-4 dBFS) every 220 ms over -22 dBFS body
+            const int cyclePos = sampleIdx % static_cast<int>(0.22 * sr);
+            const float envAmp = (cyclePos < static_cast<int>(0.03 * sr))
+                                     ? obelisk::dsp::dbToLinear(-4.0f)
+                                     : obelisk::dsp::dbToLinear(-22.0f);
+            const float inS = envAmp * static_cast<float>(std::sin(phase));
+            phase += inc;
+            buf.setSample(0, i, inS);
+            buf.setSample(1, i, inS);
+
+            if (b >= totalBlocks / 2)
+            {
+                inPeak = std::max(inPeak, static_cast<double>(std::abs(inS)));
+                inSq += static_cast<double>(inS) * static_cast<double>(inS);
+            }
+            ++sampleIdx;
+        }
+
+        proc.processBlock(buf, midi);
+
+        if (b >= totalBlocks / 2)
+        {
+            for (int i = 0; i < blockSize; ++i)
+            {
+                const float outS = buf.getSample(0, i);
+                outPeak = std::max(outPeak, static_cast<double>(std::abs(outS)));
+                outSq += static_cast<double>(outS) * static_cast<double>(outS);
+                ++measuredSamples;
+            }
+        }
+    }
+
+    const float inCrestDb = obelisk::dsp::linearToDb(static_cast<float>(inPeak))
+                            - obelisk::dsp::linearToDb(static_cast<float>(std::sqrt(inSq / measuredSamples)));
+    const float outCrestDb = obelisk::dsp::linearToDb(static_cast<float>(outPeak))
+                             - obelisk::dsp::linearToDb(static_cast<float>(std::sqrt(outSq / measuredSamples)));
+
+    expect(std::abs(outCrestDb - inCrestDb) < 1.2f,
+           "Transients/crest factor must be preserved within 1.2 dB (not squashed like a compressor)");
+}
+
+// 12. Auto-Learn Gentle +/-3 dB Cap, Median Target & Sidechain Detection
+void testAutoLearnGentleThreeDbCapAndUnityTarget()
+{
+    std::cout << "[TEST 12] AutoLearnGentleThreeDbCapAndUnityTarget\n";
+    MonolithRiderAudioProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+
+    // Part A: Normal 8 dB dynamic vocal (-22 dBFS soft, -14 dBFS loud) -> capped at +/-3.0 dB
+    proc.startAutoLearn();
+    processBlocks(proc, obelisk::dsp::dbToLinear(-22.0f) * 1.41421356f, 90);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-14.0f) * 1.41421356f, 90);
+    const auto normalCalib = proc.stopAndApplyAutoLearn();
+    expect(normalCalib.valid, "Normal dynamic Auto-Learn must be valid");
+    expect(normalCalib.rangeMaxDb <= 3.05f && normalCalib.rangeMinDb >= -3.05f,
+           "Normal dynamic Auto-Learn must cap range gently within +/-3.0 dB");
+    expect(normalCalib.targetDb >= -22.5f && normalCalib.targetDb <= -13.5f,
+           "Normal Auto-Learn Target must match track median gain structure");
+
+    // Part B: Extreme 20 dB dynamic vocal (-32 dBFS soft, -12 dBFS loud) -> expands beyond 3 dB
+    proc.startAutoLearn();
+    processBlocks(proc, obelisk::dsp::dbToLinear(-32.0f) * 1.41421356f, 90);
+    processBlocks(proc, obelisk::dsp::dbToLinear(-12.0f) * 1.41421356f, 90);
+    const auto extremeCalib = proc.stopAndApplyAutoLearn();
+    expect(extremeCalib.valid, "Extreme dynamic Auto-Learn must be valid");
+    expect(extremeCalib.rangeMaxDb > 3.05f && extremeCalib.rangeMinDb < -3.05f,
+           "Extreme 20 dB vocal swing should expand Auto-Learn range beyond +/-3 dB");
+
+    // Part C: Auto-Learn with active Sidechain detects mix reference
+    auto layout = proc.getBusesLayout();
+    layout.inputBuses.getReference(1) = juce::AudioChannelSet::stereo();
+    proc.setBusesLayout(layout);
+    proc.prepareToPlay(48000.0, 512);
+    proc.startAutoLearn();
+    {
+        juce::AudioBuffer<float> buf(4, 512);
+        juce::MidiBuffer midi;
+        const float vAmp = obelisk::dsp::dbToLinear(-18.0f) * 1.41421356f;
+        const float sAmp = obelisk::dsp::dbToLinear(-20.0f) * 1.41421356f;
+        double ph = 0.0;
+        for (int b = 0; b < 80; ++b)
+        {
+            for (int i = 0; i < 512; ++i)
+            {
+                const float sv = std::sin(static_cast<float>(ph));
+                ph += 0.05;
+                buf.setSample(0, i, vAmp * sv);
+                buf.setSample(1, i, vAmp * sv);
+                buf.setSample(2, i, sAmp * sv);
+                buf.setSample(3, i, sAmp * sv);
+            }
+            proc.processBlock(buf, midi);
+        }
+    }
+    const auto scCalib = proc.stopAndApplyAutoLearn();
+    expect(scCalib.sidechainValid, "Auto-Learn with active sidechain must detect valid sidechain reference");
+    expect(scCalib.recommendedSidechainSens > 0.0f, "Sidechain Auto-Learn must suggest positive blend");
+}
+
+// 13. Smooth Automation Curve & Transport Safety
+void testSmoothAutomationCurveAndTransportSafety()
+{
+    std::cout << "[TEST 13] SmoothAutomationCurveAndTransportSafety\n";
+    MonolithRiderAudioProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    setParam(proc, pIds::targetDb, -18.0f);
+    setParam(proc, pIds::noiseFloorDb, -50.0f);
+    setParam(proc, pIds::speed, 40.0f);
+    setParam(proc, pIds::rangeMaxDb, 6.0f);
+    setParam(proc, pIds::rangeMinDb, -6.0f);
+    setParam(proc, pIds::automationMode, 1.0f); // Write
+
+    float prevGain = 0.0f;
+    float maxTickDelta = 0.0f;
+
+    // 3 blocks (~32 ms) per tick = ~30 Hz automation rate across sudden -26 dBFS -> -10 dBFS jump
+    for (int step = 0; step < 80; ++step)
+    {
+        const float amp = (step < 40)
+                              ? obelisk::dsp::dbToLinear(-26.0f) * 1.41421356f
+                              : obelisk::dsp::dbToLinear(-10.0f) * 1.41421356f;
+        processBlocks(proc, amp, 3);
+        proc.processAutomationTick();
+        const float g = proc.getRiderGainDb();
+        if (step > 0)
+            maxTickDelta = std::max(maxTickDelta, std::abs(g - prevGain));
+        prevGain = g;
+    }
+
+    expect(proc.isAutomationGestureActive(), "Write mode automation gesture must be active while running");
+    expect(maxTickDelta < 1.5f, "Written automation curve must move smoothly (< 1.5 dB per 30 Hz tick)");
 }
 } // namespace
 
@@ -428,10 +602,14 @@ int main()
     testContinuousAutoLearnCalibration();
     testConcurrentAudioAndUiStress();
     testAutomationModeTransitionsAndGestureCleanup();
+    testUnityGainStructureNoMysteryBoost();
+    testPreservesTransientsNotACompressor();
+    testAutoLearnGentleThreeDbCapAndUnityTarget();
+    testSmoothAutomationCurveAndTransportSafety();
 
     if (gFailures == 0)
     {
-        std::cout << "\nALL 9 INTEGRATION TESTS PASSED.\n";
+        std::cout << "\nALL 13 INTEGRATION TESTS PASSED.\n";
         return 0;
     }
 

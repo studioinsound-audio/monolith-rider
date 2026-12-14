@@ -11,7 +11,8 @@ namespace obelisk::ui
  * MAX/MIN range limit brackets, IDLE marker, live emerald/copper track glow,
  * digital dB readout (double-click to type), and touch-override callback.
  */
-class ConsoleFader : public juce::Component
+class ConsoleFader : public juce::Component,
+                     public juce::SettableTooltipClient
 {
 public:
     ConsoleFader();

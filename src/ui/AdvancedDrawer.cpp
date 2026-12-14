@@ -34,7 +34,11 @@ AdvancedDrawer::~AdvancedDrawer() = default;
 void AdvancedDrawer::setChoiceParam(const char* paramId, int idx)
 {
     if (auto* p = apvts.getParameter(paramId))
+    {
+        p->beginChangeGesture();
         p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(idx)));
+        p->endChangeGesture();
+    }
     syncChoiceButtons();
 }
 

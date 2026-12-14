@@ -3,6 +3,7 @@
 #include "Sanitizer.h"
 #include <algorithm>
 #include <cmath>
+#include <complex>
 
 namespace obelisk::dsp
 {
@@ -70,6 +71,17 @@ struct BiquadFilter
         a2 = static_cast<float>(((a + 1.0) - (a - 1.0) * cosW - twoSqrtAAlpha) / a0);
     }
 
+    float magnitudeAt(double sampleRate, double freqHz) const noexcept
+    {
+        const double w = 2.0 * 3.14159265358979323846 * freqHz / std::max(8000.0, sampleRate);
+        const std::complex<double> z1c = std::polar(1.0, -w);
+        const std::complex<double> z2c = z1c * z1c;
+        const std::complex<double> num = static_cast<double>(b0) + static_cast<double>(b1) * z1c + static_cast<double>(b2) * z2c;
+        const std::complex<double> den = 1.0 + static_cast<double>(a1) * z1c + static_cast<double>(a2) * z2c;
+        const double mag = std::abs(num / den);
+        return static_cast<float>(std::max(1.0e-4, mag));
+    }
+
     float processSample(float x) noexcept
     {
         const float y = b0 * x + z1;
@@ -80,8 +92,8 @@ struct BiquadFilter
 };
 
 /**
- * Detector conditioning with configurable HP/LP filters + K-weighting-style
- * perceptual loudness filter blended cleanly with raw peak/RMS detection.
+ * Pure RMS loudness detector with configurable HP/LP filters and unity-gain-matched
+ * K-weighting-style ear weighting (zero peak-chasing distortion, zero mystery +3 dB boost).
  */
 class PerceptualDetector
 {
@@ -91,8 +103,14 @@ public:
         sr = std::max(8000.0, sampleRate);
         lastHpHz = -1.0f;
         lastLpHz = -1.0f;
-        kHighPass.setHighPass(sr, 120.0f, 0.7071f);
-        kHighShelf.setHighShelf(sr, 1800.0f, 3.5f, 0.9f);
+        kHighPass.setHighPass(sr, 100.0f, 0.7071f);
+        kHighShelf.setHighShelf(sr, 2000.0f, 3.0f, 0.9f);
+
+        // Normalize perceptual filter chain to exact 0.0 dB at 1 kHz so blending
+        // Ear Weight from 0% to 100% never shifts overall gain structure.
+        const float mag1k = kHighPass.magnitudeAt(sr, 1000.0) * kHighShelf.magnitudeAt(sr, 1000.0);
+        perceptualNormGain = (mag1k > 1.0e-4f) ? (1.0f / mag1k) : 1.0f;
+
         updateUserFilters(20.0f, 20000.0f);
         reset();
     }
@@ -103,9 +121,8 @@ public:
         userLp.reset();
         kHighPass.reset();
         kHighShelf.reset();
-        rmsEnv = 0.0f;
-        peakEnv = 0.0f;
-        percepEnv = 0.0f;
+        rmsSqEnv = 0.0f;
+        percepSqEnv = 0.0f;
     }
 
     void updateUserFilters(float hpHz, float lpHz) noexcept
@@ -131,7 +148,7 @@ public:
         float levelDb = kMinDb;
     };
 
-    SampleResult processSample(float monoSample, float perceptualMix01, float rmsAlpha, float peakReleaseAlpha) noexcept
+    SampleResult processSample(float monoSample, float perceptualMix01, float rmsAlpha) noexcept
     {
         float filtered = sanitizeSample(monoSample);
         if (lastHpHz > 21.0f)
@@ -139,38 +156,33 @@ public:
         if (lastLpHz < 19900.0f)
             filtered = userLp.processSample(filtered);
 
-        // Peak + RMS detector on user-filtered signal
-        const float absFiltered = std::abs(filtered);
-        if (absFiltered > peakEnv)
-            peakEnv = absFiltered;
-        else
-            peakEnv = peakReleaseAlpha * peakEnv + (1.0f - peakReleaseAlpha) * absFiltered;
+        // True RMS loudness envelope on user-filtered signal (no peak chasing)
+        rmsSqEnv = rmsAlpha * rmsSqEnv + (1.0f - rmsAlpha) * (filtered * filtered);
+        const float rawRms = std::sqrt(std::max(0.0f, rmsSqEnv));
 
-        rmsEnv = std::sqrt(std::max(0.0f, rmsAlpha * (rmsEnv * rmsEnv) + (1.0f - rmsAlpha) * (filtered * filtered)));
-        const float rawLevel = 0.65f * rmsEnv + 0.35f * peakEnv;
-
-        // Perceptual (K-weighting style) path
+        // Unity-gain-compensated Ear Weight (K-weighting style) RMS path
         const float p1 = kHighPass.processSample(filtered);
-        const float p2 = kHighShelf.processSample(p1);
-        percepEnv = std::sqrt(std::max(0.0f, rmsAlpha * (percepEnv * percepEnv) + (1.0f - rmsAlpha) * (p2 * p2)));
+        const float p2 = kHighShelf.processSample(p1) * perceptualNormGain;
+        percepSqEnv = rmsAlpha * percepSqEnv + (1.0f - rmsAlpha) * (p2 * p2);
+        const float percepRms = std::sqrt(std::max(0.0f, percepSqEnv));
 
         const float blend = std::clamp(perceptualMix01, 0.0f, 1.0f);
-        const float combinedLin = rawLevel * (1.0f - blend) + percepEnv * blend;
+        const float combinedRms = rawRms * (1.0f - blend) + percepRms * blend;
         const float conditioned = filtered * (1.0f - blend) + p2 * blend;
 
-        return { conditioned, linearToDb(combinedLin) };
+        return { conditioned, linearToDb(combinedRms) };
     }
 
 private:
     double sr = 44100.0;
     float lastHpHz = -1.0f;
     float lastLpHz = -1.0f;
+    float perceptualNormGain = 1.0f;
     BiquadFilter userHp;
     BiquadFilter userLp;
     BiquadFilter kHighPass;
     BiquadFilter kHighShelf;
-    float rmsEnv = 0.0f;
-    float peakEnv = 0.0f;
-    float percepEnv = 0.0f;
+    float rmsSqEnv = 0.0f;
+    float percepSqEnv = 0.0f;
 };
 } // namespace obelisk::dsp

@@ -51,6 +51,7 @@ public:
     void paint(juce::Graphics& g) override;
     void mouseDoubleClick(const juce::MouseEvent& e) override;
 
+    void setTooltipText(const juce::String& text) { slider.setTooltip(text); }
     juce::Slider& getSlider() noexcept { return slider; }
 
 private:

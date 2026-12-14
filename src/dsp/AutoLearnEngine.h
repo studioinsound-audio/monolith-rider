@@ -4,16 +4,16 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 
 namespace obelisk::dsp
 {
 /**
  * Lock-free continuous Auto-Learn engine.
- * Listens continuously while active, captures a 64-bin dBFS histogram on the
- * audio thread without allocations or locks, and computes optimal Target,
- * Noise Floor, and Range Min/Max representing the musical midpoint between
- * active low phrases and high peaks.
+ * Listens continuously to main RMS loudness AND optional sidechain mix RMS,
+ * preserves the track's gain structure via active median Target, and caps
+ * Range Min/Max gently at +/-3.0 dB (only expanding for extreme dynamics).
  */
 class AutoLearnEngine
 {
@@ -25,13 +25,17 @@ public:
     struct CalibrationResult
     {
         bool valid = false;
-        float targetDb = -21.0f;
-        float noiseFloorDb = -48.0f;
-        float rangeMinDb = -6.0f;
-        float rangeMaxDb = 6.0f;
-        float observedMinDb = -48.0f;
+        float targetDb = -18.0f;
+        float noiseFloorDb = -42.0f;
+        float rangeMinDb = -3.0f;
+        float rangeMaxDb = 3.0f;
+        float observedMinDb = -42.0f;
         float observedMaxDb = -12.0f;
         uint32_t sampleFrames = 0;
+
+        bool sidechainValid = false;
+        float observedScMidDb = -20.0f;
+        float recommendedSidechainSens = 0.0f;
     };
 
     AutoLearnEngine() noexcept
@@ -39,7 +43,7 @@ public:
         resetState();
     }
 
-    /** Idempotent start: clears histogram and begins listening. */
+    /** Idempotent start: clears histograms and begins listening. */
     void start() noexcept
     {
         active.store(false, std::memory_order_release);
@@ -58,20 +62,29 @@ public:
         return active.load(std::memory_order_acquire);
     }
 
-    /** Called on the audio thread per block/frame (~every 10ms or block). 100% lock-free. */
-    void feedLevelDb(float levelDb) noexcept
+    /** Called on audio thread (~100 Hz). Captures main vocal RMS and optional sidechain RMS. */
+    void feedLevelDb(float levelDb, float sidechainDb = kMinDb) noexcept
     {
         if (!active.load(std::memory_order_acquire))
             return;
 
-        const float clamped = sanitizeDb(levelDb, kHistMinDb, kHistMaxDb);
-        const float norm = (clamped - kHistMinDb) / (kHistMaxDb - kHistMinDb);
-        const int bin = std::clamp(static_cast<int>(norm * static_cast<float>(kNumBins - 1)), 0, kNumBins - 1);
+        auto toBin = [](float db) noexcept -> int
+        {
+            const float clamped = sanitizeDb(db, kHistMinDb, kHistMaxDb);
+            const float norm = (clamped - kHistMinDb) / (kHistMaxDb - kHistMinDb);
+            return std::clamp(static_cast<int>(norm * static_cast<float>(kNumBins - 1)), 0, kNumBins - 1);
+        };
 
-        bins[static_cast<size_t>(bin)].fetch_add(1u, std::memory_order_relaxed);
+        const float clamped = sanitizeDb(levelDb, kHistMinDb, kHistMaxDb);
+        bins[static_cast<size_t>(toBin(clamped))].fetch_add(1u, std::memory_order_relaxed);
         const uint32_t count = frameCount.fetch_add(1u, std::memory_order_relaxed) + 1u;
 
-        // Update live rough bounds atomically for UI display
+        if (sidechainDb > -66.0f)
+        {
+            scBins[static_cast<size_t>(toBin(sidechainDb))].fetch_add(1u, std::memory_order_relaxed);
+            scFrameCount.fetch_add(1u, std::memory_order_relaxed);
+        }
+
         float curMax = liveMaxDb.load(std::memory_order_relaxed);
         if (clamped > curMax)
             liveMaxDb.store(clamped, std::memory_order_relaxed);
@@ -83,7 +96,6 @@ public:
                 liveMinDb.store(clamped, std::memory_order_relaxed);
         }
 
-        // Periodically refresh live midpoint estimate
         if ((count & 7u) == 0u)
         {
             const auto est = computeCalibration();
@@ -92,7 +104,7 @@ public:
         }
     }
 
-    /** Computes calibration from current histogram (idempotent & safe from UI/test thread). */
+    /** Computes gentle, gain-structure-preserving calibration from current histograms. */
     CalibrationResult computeCalibration() const noexcept
     {
         CalibrationResult result;
@@ -111,7 +123,7 @@ public:
 
         auto binToDb = [](int bin) noexcept -> float
         {
-            return kHistMinDb + (static_cast<float>(bin) + 0.5f) * (kHistMaxDb - kHistMinDb) / static_cast<float>(kNumBins);
+            return kHistMinDb + (static_cast<float>(bin) / static_cast<float>(kNumBins - 1)) * (kHistMaxDb - kHistMinDb);
         };
 
         auto percentileDb = [&](const std::array<uint32_t, kNumBins>& hist, uint32_t count, float p01) noexcept -> float
@@ -130,12 +142,11 @@ public:
         };
 
         const float rawPeak95 = percentileDb(localBins, total, 0.95f);
-        if (rawPeak95 <= -68.0f)
+        if (rawPeak95 <= -66.0f)
             return result; // Silence — not enough meaningful signal
 
         const float floor15 = percentileDb(localBins, total, 0.15f);
-        // Keep active-voice threshold meaningfully separated from noise floor
-        const float roughActivityGate = std::max(floor15 + 4.0f, rawPeak95 - 26.0f);
+        const float roughActivityGate = std::max(-54.0f, rawPeak95 - 26.0f);
 
         std::array<uint32_t, kNumBins> activeBins {};
         uint32_t activeTotal = 0;
@@ -152,23 +163,49 @@ public:
             return result;
 
         const float activeLow = percentileDb(activeBins, activeTotal, 0.15f);
-        const float activeHigh = percentileDb(activeBins, activeTotal, 0.92f);
-        const float midpoint = 0.5f * (activeLow + activeHigh);
+        const float activeHigh = percentileDb(activeBins, activeTotal, 0.90f);
+        const float activeMidpoint = 0.5f * (activeLow + activeHigh);
 
-        // Place Noise Floor safely below the quietest active voice phrases, above silence floor
-        const float computedNoiseFloor = std::clamp(std::min(activeLow - 4.0f, floor15 + 3.0f), -60.0f, -12.0f);
-        const float computedTarget = std::clamp(midpoint, -42.0f, -3.0f);
+        // Preserve track gain structure: Target = midpoint between active min and max
+        const float computedTarget = std::clamp(activeMidpoint, -42.0f, -3.0f);
+        const float computedNoiseFloor = std::clamp(std::min(activeLow - 5.0f, floor15 + 3.0f), -60.0f, -12.0f);
 
-        const float upwardSpread = std::max(3.0f, computedTarget - activeLow + 1.5f);
-        const float downwardSpread = std::max(3.0f, activeHigh - computedTarget + 1.5f);
+        // Gentle <= +/-3.0 dB cap for normal tracks; only expand (up to +/-6 dB) for extreme >12 dB swings
+        const float activeSpread = std::max(0.0f, activeHigh - activeLow);
+        const float capLimit = (activeSpread > 12.0f)
+                                   ? std::clamp(3.0f + (activeSpread - 12.0f) * 0.35f, 3.0f, 6.0f)
+                                   : 3.0f;
+
+        const float upNeeded = std::max(1.5f, (computedTarget - activeLow) * 0.6f);
+        const float downNeeded = std::max(1.5f, (activeHigh - computedTarget) * 0.6f);
 
         result.valid = true;
         result.targetDb = std::round(computedTarget * 10.0f) * 0.1f;
         result.noiseFloorDb = std::round(std::min(computedNoiseFloor, result.targetDb - 4.0f) * 10.0f) * 0.1f;
-        result.rangeMaxDb = std::round(std::clamp(upwardSpread, 3.0f, 12.0f) * 10.0f) * 0.1f;
-        result.rangeMinDb = std::round(-std::clamp(downwardSpread, 3.0f, 12.0f) * 10.0f) * 0.1f;
+        result.rangeMaxDb = std::round(std::clamp(upNeeded, 1.5f, capLimit) * 10.0f) * 0.1f;
+        result.rangeMinDb = std::round(-std::clamp(downNeeded, 1.5f, capLimit) * 10.0f) * 0.1f;
         result.observedMinDb = activeLow;
         result.observedMaxDb = activeHigh;
+
+        // Sidechain Mix reference calibration if sidechain signal was active
+        std::array<uint32_t, kNumBins> localScBins {};
+        uint32_t scTotal = 0;
+        for (int i = 0; i < kNumBins; ++i)
+        {
+            localScBins[static_cast<size_t>(i)] = scBins[static_cast<size_t>(i)].load(std::memory_order_relaxed);
+            scTotal += localScBins[static_cast<size_t>(i)];
+        }
+        if (scTotal >= 10u)
+        {
+            const float scPeak95 = percentileDb(localScBins, scTotal, 0.95f);
+            if (scPeak95 > -60.0f)
+            {
+                result.sidechainValid = true;
+                result.observedScMidDb = std::round(percentileDb(localScBins, scTotal, 0.50f) * 10.0f) * 0.1f;
+                result.recommendedSidechainSens = 50.0f;
+            }
+        }
+
         return result;
     }
 
@@ -188,17 +225,22 @@ private:
     {
         for (auto& b : bins)
             b.store(0u, std::memory_order_relaxed);
+        for (auto& b : scBins)
+            b.store(0u, std::memory_order_relaxed);
         frameCount.store(0u, std::memory_order_relaxed);
+        scFrameCount.store(0u, std::memory_order_relaxed);
         liveMinDb.store(-72.0f, std::memory_order_relaxed);
-        liveMidDb.store(-21.0f, std::memory_order_relaxed);
+        liveMidDb.store(-18.0f, std::memory_order_relaxed);
         liveMaxDb.store(-72.0f, std::memory_order_relaxed);
     }
 
     std::array<std::atomic<uint32_t>, kNumBins> bins {};
+    std::array<std::atomic<uint32_t>, kNumBins> scBins {};
     std::atomic<uint32_t> frameCount { 0u };
+    std::atomic<uint32_t> scFrameCount { 0u };
     std::atomic<bool> active { false };
     std::atomic<float> liveMinDb { -72.0f };
-    std::atomic<float> liveMidDb { -21.0f };
+    std::atomic<float> liveMidDb { -18.0f };
     std::atomic<float> liveMaxDb { -72.0f };
 };
 } // namespace obelisk::dsp

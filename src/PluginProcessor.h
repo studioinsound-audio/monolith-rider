@@ -107,6 +107,10 @@ public:
     // Telemetry getters (atomic, UI-safe)
     float getInputVuDb() const noexcept { return inputVuDbAtomic.load(std::memory_order_relaxed); }
     float getOutputVuDb() const noexcept { return outputVuDbAtomic.load(std::memory_order_relaxed); }
+    float getInputRmsDb() const noexcept { return inputRmsDbAtomic.load(std::memory_order_relaxed); }
+    float getOutputRmsDb() const noexcept { return outputRmsDbAtomic.load(std::memory_order_relaxed); }
+    float getSidechainDb() const noexcept { return sidechainDbAtomic.load(std::memory_order_relaxed); }
+    float getEffectiveTargetDb() const noexcept { return effectiveTargetDbAtomic.load(std::memory_order_relaxed); }
     float getRiderGainDb() const noexcept { return riderGainDbAtomic.load(std::memory_order_relaxed); }
     float getSidechainActivity01() const noexcept { return sidechainActivityAtomic.load(std::memory_order_relaxed); }
     bool isRidingActive() const noexcept { return isRidingAtomic.load(std::memory_order_relaxed); }
@@ -160,10 +164,15 @@ private:
     // Manual override atomics
     std::atomic<bool> manualTouchActive { false };
     std::atomic<float> manualTouchGainDb { 0.0f };
+    std::atomic<bool> hostTransportPlayingAtomic { true };
 
     // Telemetry atomics (Audio -> UI)
-    std::atomic<float> inputVuDbAtomic { dsp::kMinDb };
-    std::atomic<float> outputVuDbAtomic { dsp::kMinDb };
+    std::atomic<float> inputVuDbAtomic { -24.0f };
+    std::atomic<float> outputVuDbAtomic { -24.0f };
+    std::atomic<float> inputRmsDbAtomic { dsp::kMinDb };
+    std::atomic<float> outputRmsDbAtomic { dsp::kMinDb };
+    std::atomic<float> sidechainDbAtomic { dsp::kMinDb };
+    std::atomic<float> effectiveTargetDbAtomic { -18.0f };
     std::atomic<float> riderGainDbAtomic { 0.0f };
     std::atomic<float> sidechainActivityAtomic { 0.0f };
     std::atomic<bool> isRidingAtomic { false };
