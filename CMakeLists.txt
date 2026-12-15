@@ -16,15 +16,16 @@ juce_add_binary_data(ObeliskFonts
         libs/obelisk_ui/assets/fonts/ZenTokyoZoo-Regular.ttf
         libs/obelisk_ui/assets/fonts/Jost-Regular.ttf
         libs/obelisk_ui/assets/fonts/Poppins-SemiBold.ttf
+        libs/obelisk_ui/assets/insound_logo.svg
 )
 
-# Platform-aware plugin formats
+# Platform-aware plugin formats (VST3 on Windows; no Standalone)
 if(APPLE)
-    set(MONOLITH_FORMATS AU VST3 Standalone)
+    set(MONOLITH_FORMATS AU VST3)
 elseif(UNIX)
-    set(MONOLITH_FORMATS VST3 LV2 Standalone)
+    set(MONOLITH_FORMATS VST3 LV2)
 else()
-    set(MONOLITH_FORMATS VST3 Standalone)
+    set(MONOLITH_FORMATS VST3)
 endif()
 
 # Headless DSP + State + AudioProcessor static core library (shared by plugin & integration tests)
@@ -61,9 +62,9 @@ target_link_libraries(MonolithRiderCore PUBLIC
 # Main Audio Plugin target (VST3 / AU / LV2 / Standalone)
 juce_add_plugin(MonolithRider
     VERSION ${PROJECT_VERSION}
-    COMPANY_NAME "OBELISK DSP"
-    COMPANY_WEBSITE "https://github.com/obelisk-dsp"
-    BUNDLE_ID "com.obeliskdsp.monolithrider"
+    COMPANY_NAME "InSound audio"
+    COMPANY_WEBSITE "https://insoundaudio.com"
+    BUNDLE_ID "com.insoundaudio.monolithrider"
     PLUGIN_MANUFACTURER_CODE Obel
     PLUGIN_CODE Mrid
     IS_SYNTH FALSE

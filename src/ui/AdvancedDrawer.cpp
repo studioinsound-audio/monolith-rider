@@ -13,7 +13,10 @@ AdvancedDrawer::AdvancedDrawer(MonolithRiderAudioProcessor& proc)
       scSpeedKnob("SC SPEED", apvts, state::params::sidechainSpeed, "%")
 {
     for (auto* k : { &rangeMaxKnob, &rangeMinKnob, &idleGainKnob, &detectorHpKnob, &detectorLpKnob, &scSpeedKnob })
+    {
+        k->setLightSurface(false);
         addAndMakeVisible(*k);
+    }
 
     rangeMaxKnob.setTooltipText("RANGE MAX (dB): Limite maximo que o fader pode SUBIR nos trechos mais baixos da voz.");
     rangeMinKnob.setTooltipText("RANGE MIN (dB): Limite maximo que o fader pode DESCER nos trechos mais altos da voz.");

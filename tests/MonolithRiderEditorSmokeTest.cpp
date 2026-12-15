@@ -1,5 +1,6 @@
 #include "../src/PluginProcessor.h"
 #include "../src/PluginEditor.h"
+#include "../libs/obelisk_ui/ObeliskTheme.h"
 #include <iostream>
 #include <memory>
 
@@ -26,6 +27,16 @@ int main()
                 buf.setSample(1, i, s);
             }
             proc->processBlock(buf, midi);
+        }
+    }
+
+    std::cout << "[UI SMOKE TEST] Checking embedded InSound audio vector logo\n";
+    {
+        auto logoDrawable = obelisk::ui::createInSoundLogoDrawable();
+        if (logoDrawable == nullptr || logoDrawable->getDrawableBounds().isEmpty())
+        {
+            std::cerr << "[FAIL] InSound SVG logo drawable returned null or empty bounds\n";
+            return 1;
         }
     }
 

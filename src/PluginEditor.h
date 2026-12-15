@@ -33,7 +33,8 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
 
     ui::ObeliskLookAndFeel lookAndFeel;
-    juce::Image brushedMetalTile;
+    juce::Image agedFaceplate;
+    std::unique_ptr<juce::Drawable> brandLogoDrawable;
 
     // Top Header Controls
     ui::ObeliskPillButton prevPresetBtn { "<", ui::colors::DeepTeal };

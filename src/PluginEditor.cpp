@@ -28,7 +28,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
       advancedDrawer(proc)
 {
     setLookAndFeel(&lookAndFeel);
-    brushedMetalTile = ui::createBrushedMetalTile(192, 192);
+    brandLogoDrawable = ui::createInSoundLogoDrawable();
 
     // Header: Presets & A/B
     prevPresetBtn.onClick = [this]
@@ -316,54 +316,54 @@ void MonolithRiderAudioProcessorEditor::paint(juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
 
-    // Base Obsidian chassis + procedural brushed metal grain
-    g.fillAll(ui::colors::Obsidian);
-    if (brushedMetalTile.isValid())
-    {
-        g.setTiledImageFill(brushedMetalTile, 0, 0, 0.42f);
-        g.fillAll();
-    }
+    // Light Aged & Scratched Warm Ivory Cream (#F5F0E1) faceplate
+    if (agedFaceplate.isValid())
+        g.drawImageAt(agedFaceplate, 0, 0);
+    else
+        g.fillAll(ui::colors::WarmIvory);
 
-    // Subtle top-down studio vignette
-    juce::ColourGradient vignette(ui::colors::WarmIvory.withAlpha(0.035f), bounds.getCentreX(), 0.0f,
-                                  juce::Colours::black.withAlpha(0.45f), bounds.getCentreX(), bounds.getHeight(), false);
-    g.setGradientFill(vignette);
-    g.fillRect(bounds);
-
-    // Unified mirrored 90-degree stepped Art Deco gold frame
+    // Unified mirrored 90-degree stepped Art Deco brass & teal frame
     ui::drawUnifiedArtDecoFrame(g, bounds, kHeaderHeight, kCrestWidth);
 
-    // Top Crest: "MONOLITH RIDER"
+    // Top Crest: "MONOLITH RIDER" in crisp Obsidian ink with subtle ivory emboss
     const juce::Rectangle<float> topCrestArea(bounds.getCentreX() - kCrestWidth * 0.5f,
                                               bounds.getY() + 10.0f,
                                               kCrestWidth,
                                               kHeaderHeight - 10.0f);
-    g.setColour(ui::colors::RoyalGoldBright);
     g.setFont(ui::BrandFonts::instance().uiSemiBold(20.0f));
+    g.setColour(ui::colors::WarmIvoryLight.withAlpha(0.75f));
+    g.drawText("MONOLITH RIDER", topCrestArea.translated(0.0f, 1.0f), juce::Justification::centred, false);
+    g.setColour(ui::colors::Obsidian);
     g.drawText("MONOLITH RIDER", topCrestArea, juce::Justification::centred, false);
 
-    // Mirrored Bottom Crest: "OBELISK DSP"
+    // Mirrored Bottom Crest: Embedded vector "InSound audio" logo
     const juce::Rectangle<float> botCrestArea(bounds.getCentreX() - kCrestWidth * 0.5f,
-                                              bounds.getBottom() - kHeaderHeight,
+                                              bounds.getBottom() - kHeaderHeight + 1.0f,
                                               kCrestWidth,
-                                              kHeaderHeight - 10.0f);
-    ui::drawObeliskBrandLogo(g, botCrestArea);
+                                              kHeaderHeight - 11.0f);
+    ui::drawInSoundBrandLogo(g, botCrestArea, brandLogoDrawable.get());
 
-    // Sidechain & Clip & Ride/Idle Jewel LEDs
+    // Sidechain & Clip & Ride/Pause Jewel LEDs with 2D cast shadow + metallic brass bezel
     auto drawJewelLed = [&](juce::Rectangle<float> r, juce::Colour onCol, bool active, float strength = 1.0f)
     {
-        g.setColour(ui::colors::RoyalGoldDim);
+        g.setColour(juce::Colours::black.withAlpha(0.28f));
+        g.fillEllipse(r.expanded(1.4f).translated(0.7f, 1.1f));
+
+        g.setColour(ui::colors::ObsidianPanel);
+        g.fillEllipse(r.expanded(1.5f));
+        g.setColour(ui::colors::AntiqueBrassDark);
         g.drawEllipse(r.expanded(1.5f), 1.0f);
+
         if (active && strength > 0.02f)
         {
-            g.setColour(onCol.withAlpha(0.35f * strength));
-            g.fillEllipse(r.expanded(4.0f));
-            g.setColour(onCol.interpolatedWith(ui::colors::WarmIvory, 0.25f * strength));
+            g.setColour(onCol.withAlpha(0.32f * strength));
+            g.fillEllipse(r.expanded(3.8f));
+            g.setColour(onCol.interpolatedWith(ui::colors::WarmIvoryLight, 0.30f * strength));
             g.fillEllipse(r);
         }
         else
         {
-            g.setColour(onCol.withAlpha(0.22f));
+            g.setColour(onCol.darker(0.45f).withAlpha(0.45f));
             g.fillEllipse(r);
         }
     };
@@ -373,20 +373,20 @@ void MonolithRiderAudioProcessorEditor::paint(juce::Graphics& g)
 
     // Output Clip LED + label
     drawJewelLed(clipLedBounds, ui::colors::AlertCrimson, clipLedOn, 1.0f);
-    g.setColour(clipLedOn ? ui::colors::AlertCrimson.brighter(0.3f) : ui::colors::WarmIvory.withAlpha(0.55f));
+    g.setColour(clipLedOn ? ui::colors::AlertCrimson : ui::colors::Obsidian.withAlpha(0.78f));
     g.setFont(ui::BrandFonts::instance().uiSemiBold(8.5f));
     g.drawText("CLIP", clipLedBounds.translated(-7.0f, 11.0f).withWidth(22.0f).withHeight(11.0f),
                juce::Justification::centred, false);
 
     // Bottom-right RIDE / PAUSE jewel LEDs
     drawJewelLed(rideLedBounds, ui::colors::EmeraldGlow, rideLedOn, 1.0f);
-    g.setColour(rideLedOn ? ui::colors::WarmIvory : ui::colors::WarmIvory.withAlpha(0.55f));
+    g.setColour(ui::colors::Obsidian.withAlpha(rideLedOn ? 0.95f : 0.65f));
     g.setFont(ui::BrandFonts::instance().uiSemiBold(10.0f));
     g.drawText("RIDE", rideLedBounds.translated(14.0f, -2.0f).withWidth(38.0f).withHeight(14.0f),
                juce::Justification::centredLeft, false);
 
     drawJewelLed(idleLedBounds, ui::colors::RoyalGold, !rideLedOn, 0.85f);
-    g.setColour(!rideLedOn ? ui::colors::RoyalGoldBright : ui::colors::WarmIvory.withAlpha(0.55f));
+    g.setColour(ui::colors::Obsidian.withAlpha(!rideLedOn ? 0.95f : 0.65f));
     g.drawText("PAUSE", idleLedBounds.translated(14.0f, -2.0f).withWidth(46.0f).withHeight(14.0f),
                juce::Justification::centredLeft, false);
 }
@@ -394,6 +394,8 @@ void MonolithRiderAudioProcessorEditor::paint(juce::Graphics& g)
 void MonolithRiderAudioProcessorEditor::resized()
 {
     const auto b = getLocalBounds();
+    if (!agedFaceplate.isValid() || agedFaceplate.getWidth() != b.getWidth() || agedFaceplate.getHeight() != b.getHeight())
+        agedFaceplate = ui::createAgedCreamFaceplate(b.getWidth(), b.getHeight());
     const int marginX = 24;
     const int topY = 14;
     const int headerH = static_cast<int>(kHeaderHeight) - 16;
@@ -464,8 +466,8 @@ void MonolithRiderAudioProcessorEditor::resized()
 
     body.removeFromRight(12);
 
-    // Lower 7-knob bank on left side
-    const int knobRowH = std::clamp(body.getHeight() / 4, 84, 106);
+    // Lower 7-knob bank on left side (Top title + machined metallic knob + bottom dark readout)
+    const int knobRowH = std::clamp(body.getHeight() / 4 + 10, 96, 118);
     auto knobRow = body.removeFromBottom(knobRowH);
     const int kw = knobRow.getWidth() / 7;
     targetKnob.setBounds(knobRow.removeFromLeft(kw));
@@ -476,10 +478,10 @@ void MonolithRiderAudioProcessorEditor::resized()
     sidechainKnob.setBounds(knobRow.removeFromLeft(kw));
     outputKnob.setBounds(knobRow);
 
-    scLedBounds = juce::Rectangle<float>(static_cast<float>(sidechainKnob.getRight() - 18),
-                                         static_cast<float>(sidechainKnob.getY() + 10), 7.5f, 7.5f);
-    clipLedBounds = juce::Rectangle<float>(static_cast<float>(outputKnob.getRight() - 18),
-                                           static_cast<float>(outputKnob.getY() + 12), 8.0f, 8.0f);
+    scLedBounds = juce::Rectangle<float>(static_cast<float>(sidechainKnob.getRight() - 16),
+                                         static_cast<float>(sidechainKnob.getY() + 18), 7.5f, 7.5f);
+    clipLedBounds = juce::Rectangle<float>(static_cast<float>(outputKnob.getRight() - 16),
+                                           static_cast<float>(outputKnob.getY() + 18), 8.0f, 8.0f);
 
     body.removeFromBottom(8);
 

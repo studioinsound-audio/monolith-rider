@@ -52,6 +52,7 @@ public:
     void mouseDoubleClick(const juce::MouseEvent& e) override;
 
     void setTooltipText(const juce::String& text) { slider.setTooltip(text); }
+    void setLightSurface(bool isLight);
     juce::Slider& getSlider() noexcept { return slider; }
 
 private:
@@ -106,6 +107,7 @@ private:
     std::unique_ptr<juce::TextEditor> inlineEditor;
     juce::String title;
     juce::String suffix;
+    bool lightSurface = true;
 };
 
 /** Styled hardware pushbutton with customizable active accent color (Teal, Gold, Emerald, Crimson). */

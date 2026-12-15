@@ -25,70 +25,165 @@ void ObeliskLookAndFeel::drawRotarySlider(juce::Graphics& g,
                                           float rotaryEndAngle,
                                           juce::Slider& slider)
 {
+    const bool lightSurface = static_cast<bool>(slider.getProperties().getWithDefault("lightSurface", true));
     const auto bounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
-                                               static_cast<float>(width), static_cast<float>(height)).reduced(3.0f);
-    const float radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f;
+                                               static_cast<float>(width), static_cast<float>(height)).reduced(4.0f, 3.5f);
+    const float radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f - 2.0f;
+    if (radius <= 10.0f)
+        return;
+
     const auto centre = bounds.getCentre();
     const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
-    // Subtle radial scale ticks around the outside
-    const int numTicks = 13;
+    // 1. Crisp radial scale ticks around perimeter
+    const int numTicks = 15;
     for (int i = 0; i < numTicks; ++i)
     {
         const float t = static_cast<float>(i) / static_cast<float>(numTicks - 1);
         const float a = rotaryStartAngle + t * (rotaryEndAngle - rotaryStartAngle);
         const bool isMajor = (i == 0 || i == numTicks / 2 || i == numTicks - 1);
         const float rOuter = radius;
-        const float rInner = radius - (isMajor ? 4.5f : 2.8f);
+        const float rInner = radius - (isMajor ? 4.6f : 3.0f);
         const float sinA = std::sin(a);
         const float cosA = -std::cos(a);
 
-        g.setColour(t <= sliderPosProportional ? colors::RoyalGold : colors::WarmIvory.withAlpha(0.32f));
+        juce::Colour tickCol;
+        if (t <= sliderPosProportional + 0.001f)
+            tickCol = lightSurface ? colors::DeepTeal : colors::RoyalGoldBright;
+        else
+            tickCol = lightSurface ? colors::Obsidian.withAlpha(isMajor ? 0.72f : 0.42f)
+                                   : colors::WarmIvory.withAlpha(isMajor ? 0.50f : 0.28f);
+
+        g.setColour(tickCol);
         g.drawLine(centre.x + sinA * rInner, centre.y + cosA * rInner,
                    centre.x + sinA * rOuter, centre.y + cosA * rOuter,
-                   isMajor ? 1.3f : 0.9f);
+                   isMajor ? 1.4f : 0.95f);
     }
 
-    const float bodyR = radius - 6.0f;
-    if (bodyR <= 4.0f)
+    const float bodyR = radius - 6.2f;
+    if (bodyR <= 6.0f)
         return;
 
-    // Outer recessed drop shadow
-    g.setColour(juce::Colours::black.withAlpha(0.65f));
-    g.fillEllipse(centre.x - bodyR + 1.0f, centre.y - bodyR + 2.2f, bodyR * 2.0f, bodyR * 2.0f);
+    // 2. Layered 2D cast drop shadow downward-right onto faceplate
+    const float shadowAlphaMul = lightSurface ? 1.0f : 1.35f;
+    g.setColour(juce::Colours::black.withAlpha(0.07f * shadowAlphaMul));
+    g.fillEllipse(centre.x - bodyR + 4.4f, centre.y - bodyR + 5.8f, bodyR * 2.0f, bodyR * 2.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.15f * shadowAlphaMul));
+    g.fillEllipse(centre.x - bodyR + 2.8f, centre.y - bodyR + 3.9f, bodyR * 2.0f, bodyR * 2.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.27f * shadowAlphaMul));
+    g.fillEllipse(centre.x - bodyR + 1.4f, centre.y - bodyR + 2.1f, bodyR * 2.0f, bodyR * 2.0f);
 
-    // Brass outer chamfer ring
-    juce::ColourGradient goldRingGrad(colors::RoyalGoldBright, centre.x - bodyR, centre.y - bodyR,
-                                      colors::RoyalGoldDim, centre.x + bodyR, centre.y + bodyR, false);
-    g.setGradientFill(goldRingGrad);
+    // 3. Machined 20-flute scalloped perimeter grip (antique brass & dark gunmetal)
+    g.setColour(colors::Gunmetal);
     g.fillEllipse(centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
 
-    // Knurled dark obsidian collar
-    const float capR = bodyR * 0.85f;
-    juce::ColourGradient capGrad(juce::Colour(0xff232323), centre.x - capR * 0.6f, centre.y - capR * 0.6f,
-                                 colors::ObsidianRecess, centre.x + capR * 0.7f, centre.y + capR * 0.7f, false);
-    g.setGradientFill(capGrad);
-    g.fillEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f);
+    const float lightAng = -2.35f;
+    constexpr int numFlutes = 20;
+    const float stepA = juce::MathConstants<float>::twoPi / static_cast<float>(numFlutes);
+    const float fluteInnerR = bodyR * 0.78f;
 
-    // Concentric vinyl-groove metallic sheen rings
-    for (float ratio : { 0.74f, 0.58f, 0.42f })
+    for (int f = 0; f < numFlutes; ++f)
     {
-        const float r = capR * ratio;
-        g.setColour(colors::RoyalGold.withAlpha(0.14f));
-        g.drawEllipse(centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 0.75f);
+        const float aMid = angle + static_cast<float>(f) * stepA;
+        const float a0 = aMid - stepA * 0.44f;
+        const float a1 = aMid + stepA * 0.44f;
+        const float lit = 0.5f + 0.5f * std::cos(aMid - lightAng);
+
+        juce::Path flute;
+        flute.startNewSubPath(centre.x + std::sin(a0) * fluteInnerR, centre.y - std::cos(a0) * fluteInnerR);
+        flute.lineTo(centre.x + std::sin(a0) * (bodyR * 0.94f), centre.y - std::cos(a0) * (bodyR * 0.94f));
+        flute.quadraticTo(centre.x + std::sin(aMid) * (bodyR * 1.03f), centre.y - std::cos(aMid) * (bodyR * 1.03f),
+                          centre.x + std::sin(a1) * (bodyR * 0.94f), centre.y - std::cos(a1) * (bodyR * 0.94f));
+        flute.lineTo(centre.x + std::sin(a1) * fluteInnerR, centre.y - std::cos(a1) * fluteInnerR);
+        flute.closeSubPath();
+
+        const juce::Colour col = (lit > 0.55f)
+                                     ? colors::RoyalGold.interpolatedWith(colors::BrassHighlight, (lit - 0.55f) * 2.1f)
+                                     : juce::Colour(0xff2B2418).interpolatedWith(colors::RoyalGold, lit * 1.4f);
+        g.setColour(col);
+        g.fillPath(flute);
     }
 
-    // Fine gold inner ring
-    g.setColour(colors::RoyalGold.withAlpha(slider.isMouseOverOrDragging() ? 0.95f : 0.65f));
-    g.drawEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f, 1.0f);
+    // Fine outer metallic rim hairline
+    g.setColour(colors::Obsidian.withAlpha(0.75f));
+    g.drawEllipse(centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f, 0.9f);
 
-    // Pointer indicator line
+    // 4. Stepped dark obsidian / gunmetal chamfer collar
+    const float collarR = bodyR * 0.81f;
+    juce::ColourGradient collarGrad(juce::Colour(0xff34312B), centre.x - collarR, centre.y - collarR,
+                                    colors::ObsidianRecess, centre.x + collarR, centre.y + collarR, false);
+    g.setGradientFill(collarGrad);
+    g.fillEllipse(centre.x - collarR, centre.y - collarR, collarR * 2.0f, collarR * 2.0f);
+
+    g.setColour(colors::BrassHighlight.withAlpha(0.72f));
+    g.drawEllipse(centre.x - collarR, centre.y - collarR, collarR * 2.0f, collarR * 2.0f, 0.85f);
+
+    // 5. Lathe-turned spun-brass circular top cap with anisotropic butterfly reflection
+    const float capR = bodyR * 0.65f;
+    {
+        juce::Graphics::ScopedSaveState clipCap(g);
+        juce::Path capClip;
+        capClip.addEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f);
+        g.reduceClipRegion(capClip);
+
+        juce::ColourGradient brassBase(colors::BrassHighlight.brighter(0.05f), centre.x - capR, centre.y - capR,
+                                       colors::RoyalGoldDim.darker(0.18f), centre.x + capR, centre.y + capR, false);
+        brassBase.addColour(0.45, colors::RoyalGold);
+        g.setGradientFill(brassBase);
+        g.fillEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f);
+
+        // Conic anisotropic butterfly sheen
+        constexpr int wedges = 24;
+        const float wStep = juce::MathConstants<float>::twoPi / static_cast<float>(wedges);
+        for (int w = 0; w < wedges; ++w)
+        {
+            const float wa0 = static_cast<float>(w) * wStep;
+            const float wa1 = wa0 + wStep;
+            const float waMid = (wa0 + wa1) * 0.5f;
+            const float c2 = std::cos(2.0f * (waMid - lightAng));
+            const float butterfly = 0.5f + 0.5f * c2;
+
+            juce::Path slice;
+            slice.startNewSubPath(centre.x, centre.y);
+            slice.lineTo(centre.x + std::cos(wa0) * (capR * 1.1f), centre.y + std::sin(wa0) * (capR * 1.1f));
+            slice.lineTo(centre.x + std::cos(wa1) * (capR * 1.1f), centre.y + std::sin(wa1) * (capR * 1.1f));
+            slice.closeSubPath();
+
+            if (butterfly >= 0.5f)
+                g.setColour(juce::Colour(0xffFFF8DE).withAlpha((butterfly - 0.5f) * 0.62f));
+            else
+                g.setColour(juce::Colour(0xff3E2F0F).withAlpha((0.5f - butterfly) * 0.44f));
+            g.fillPath(slice);
+        }
+
+        // Fine concentric lathe micro-grooves
+        for (float ratio : { 0.84f, 0.66f, 0.48f, 0.30f })
+        {
+            const float r = capR * ratio;
+            g.setColour(juce::Colour(0xff423211).withAlpha(0.20f));
+            g.drawEllipse(centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 0.7f);
+        }
+    }
+
+    // Crisp rim highlight & bevel around spun-brass cap
+    g.setColour(colors::Obsidian.withAlpha(0.82f));
+    g.drawEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f, 1.1f);
+    g.setColour(colors::BrassHighlight.withAlpha(slider.isMouseOverOrDragging() ? 0.90f : 0.48f));
+    g.drawEllipse(centre.x - capR + 0.9f, centre.y - capR + 0.9f, (capR - 0.9f) * 2.0f, (capR - 0.9f) * 2.0f, 0.85f);
+
+    // 6. Crisp milled dark obsidian pointer bar
     const float pSin = std::sin(angle);
     const float pCos = -std::cos(angle);
-    g.setColour(colors::RoyalGoldBright);
-    g.drawLine(centre.x + pSin * (capR * 0.25f), centre.y + pCos * (capR * 0.25f),
-               centre.x + pSin * (capR * 0.92f), centre.y + pCos * (capR * 0.92f),
-               2.1f);
+    const float p0x = centre.x + pSin * (capR * 0.16f);
+    const float p0y = centre.y + pCos * (capR * 0.16f);
+    const float p1x = centre.x + pSin * (capR * 0.95f);
+    const float p1y = centre.y + pCos * (capR * 0.95f);
+
+    g.setColour(juce::Colour(0xffFFF9E6).withAlpha(0.45f));
+    g.drawLine(p0x + 0.7f, p0y + 0.7f, p1x + 0.7f, p1y + 0.7f, 1.4f);
+
+    g.setColour(colors::Obsidian);
+    g.drawLine(p0x, p0y, p1x, p1y, 2.5f);
 }
 
 void ObeliskLookAndFeel::drawButtonBackground(juce::Graphics& g,
@@ -97,56 +192,83 @@ void ObeliskLookAndFeel::drawButtonBackground(juce::Graphics& g,
                                               bool shouldDrawButtonAsHighlighted,
                                               bool shouldDrawButtonAsDown)
 {
-    const auto bounds = button.getLocalBounds().toFloat().reduced(0.75f);
+    const auto full = button.getLocalBounds().toFloat();
+    const float pressShift = shouldDrawButtonAsDown ? 0.75f : 0.0f;
+    const auto baseBounds = full.withTrimmedLeft(0.8f).withTrimmedTop(0.8f).withTrimmedRight(2.4f).withTrimmedBottom(2.8f);
+    const auto bounds = baseBounds.translated(pressShift, pressShift);
     const bool isOn = button.getToggleState();
+
+    // Multi-layered 2D tactile cast shadow onto faceplate
+    if (!shouldDrawButtonAsDown)
+    {
+        g.setColour(juce::Colours::black.withAlpha(0.08f));
+        g.fillRoundedRectangle(baseBounds.translated(2.1f, 2.7f), 3.4f);
+        g.setColour(juce::Colours::black.withAlpha(0.16f));
+        g.fillRoundedRectangle(baseBounds.translated(1.4f, 1.9f), 3.2f);
+        g.setColour(juce::Colours::black.withAlpha(0.28f));
+        g.fillRoundedRectangle(baseBounds.translated(0.7f, 1.0f), 3.0f);
+    }
+    else
+    {
+        g.setColour(juce::Colours::black.withAlpha(0.22f));
+        g.fillRoundedRectangle(baseBounds.translated(1.1f, 1.4f), 3.0f);
+    }
 
     juce::Colour accent = colors::DeepTeal;
     if (auto* pill = dynamic_cast<ObeliskPillButton*>(&button))
         accent = pill->getActiveAccent();
 
-    juce::Colour fill = isOn ? accent : colors::ObsidianPanel;
+    juce::Colour topFill = isOn ? accent.brighter(0.14f) : juce::Colour(0xff2B2925);
+    juce::Colour botFill = isOn ? accent.darker(0.24f) : colors::Obsidian;
     if (shouldDrawButtonAsDown)
-        fill = fill.brighter(0.14f);
+    {
+        topFill = topFill.darker(0.06f);
+        botFill = botFill.brighter(0.06f);
+    }
     else if (shouldDrawButtonAsHighlighted)
-        fill = fill.brighter(0.08f);
+    {
+        topFill = topFill.brighter(0.09f);
+        botFill = botFill.brighter(0.07f);
+    }
 
-    g.setColour(fill);
+    juce::ColourGradient bodyGrad(topFill, bounds.getCentreX(), bounds.getY(),
+                                  botFill, bounds.getCentreX(), bounds.getBottom(), false);
+    g.setGradientFill(bodyGrad);
     g.fillRoundedRectangle(bounds, 3.0f);
 
     const juce::Colour borderCol = isOn
-                                       ? (accent == colors::RoyalGold ? colors::RoyalGoldBright : colors::RoyalGold.withAlpha(0.92f))
-                                       : colors::RoyalGoldDim.withAlpha(shouldDrawButtonAsHighlighted ? 0.85f : 0.50f);
+                                       ? (accent == colors::RoyalGold ? colors::BrassHighlight : colors::RoyalGold.withAlpha(0.95f))
+                                       : colors::AntiqueBrassDark.withAlpha(shouldDrawButtonAsHighlighted ? 0.92f : 0.65f);
     g.setColour(borderCol);
-    g.drawRoundedRectangle(bounds, 3.0f, isOn ? 1.25f : 0.9f);
+    g.drawRoundedRectangle(bounds, 3.0f, isOn ? 1.25f : 0.95f);
 
-    if (isOn)
-    {
-        // Subtle top bevel highlight
-        g.setColour(colors::WarmIvory.withAlpha(0.14f));
-        g.drawLine(bounds.getX() + 3.0f, bounds.getY() + 1.5f,
-                   bounds.getRight() - 3.0f, bounds.getY() + 1.5f, 1.0f);
-    }
+    // Crisp top bevel specular highlight
+    g.setColour(colors::WarmIvoryLight.withAlpha(isOn ? 0.24f : 0.12f));
+    g.drawLine(bounds.getX() + 3.0f, bounds.getY() + 1.3f,
+               bounds.getRight() - 3.0f, bounds.getY() + 1.3f, 0.95f);
 }
 
 void ObeliskLookAndFeel::drawButtonText(juce::Graphics& g,
                                         juce::TextButton& button,
                                         bool shouldDrawButtonAsHighlighted,
-                                        bool /*shouldDrawButtonAsDown*/)
+                                        bool shouldDrawButtonAsDown)
 {
     const bool isOn = button.getToggleState();
     juce::Colour accent = colors::DeepTeal;
     if (auto* pill = dynamic_cast<ObeliskPillButton*>(&button))
         accent = pill->getActiveAccent();
 
-    juce::Colour textCol = colors::WarmIvory.withAlpha(shouldDrawButtonAsHighlighted ? 0.92f : 0.72f);
+    juce::Colour textCol = colors::WarmIvoryLight.withAlpha(shouldDrawButtonAsHighlighted ? 0.96f : 0.84f);
     if (isOn)
-        textCol = (accent == colors::RoyalGold) ? colors::Obsidian : colors::WarmIvory;
+        textCol = (accent == colors::RoyalGold) ? colors::Obsidian : colors::WarmIvoryLight;
+
+    const int shift = shouldDrawButtonAsDown ? 1 : 0;
+    auto textBounds = button.getLocalBounds().withTrimmedLeft(1).withTrimmedTop(1).withTrimmedRight(2).withTrimmedBottom(3)
+                            .translated(shift, shift).reduced(3, 1);
 
     g.setColour(textCol);
-    g.setFont(getTextButtonFont(button, button.getHeight()));
-    g.drawFittedText(button.getButtonText(),
-                     button.getLocalBounds().reduced(4, 1),
-                     juce::Justification::centred, 1);
+    g.setFont(getTextButtonFont(button, textBounds.getHeight()));
+    g.drawFittedText(button.getButtonText(), textBounds, juce::Justification::centred, 1);
 }
 
 juce::Font ObeliskLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight)
@@ -179,6 +301,8 @@ ObeliskKnob::ObeliskKnob(const juce::String& labelText,
         slider.setDoubleClickReturnValue(false, defPlain);
     }
 
+    slider.getProperties().set("lightSurface", true);
+
     slider.onDoubleClickEdit = [this] { openInlineEditor(); };
     slider.onValueChange = [this] { repaint(); };
     slider.onHoverChanged = [this] { repaint(); };
@@ -192,49 +316,67 @@ ObeliskKnob::~ObeliskKnob()
     attachment.reset();
 }
 
+void ObeliskKnob::setLightSurface(bool isLight)
+{
+    lightSurface = isLight;
+    slider.getProperties().set("lightSurface", isLight);
+    repaint();
+}
+
 void ObeliskKnob::resized()
 {
     auto area = getLocalBounds();
-    area.removeFromBottom(16);
-    slider.setBounds(area.reduced(2, 1));
+    area.removeFromTop(14);
+    area.removeFromBottom(17);
+    slider.setBounds(area.reduced(1, 0));
     if (inlineEditor != nullptr)
-        inlineEditor->setBounds(getLocalBounds().removeFromBottom(18).reduced(4, 0));
+        inlineEditor->setBounds(getLocalBounds().removeFromBottom(18).reduced(6, 0));
 }
 
 void ObeliskKnob::paint(juce::Graphics& g)
 {
-    auto labelArea = getLocalBounds().removeFromBottom(16).toFloat();
-    const bool showVal = slider.isMouseOverOrDragging();
+    auto full = getLocalBounds();
+    auto topLabelArea = full.removeFromTop(14);
+    auto readoutArea = full.removeFromBottom(17).toFloat().reduced(8.0f, 1.0f);
 
-    if (showVal)
+    // Top high-contrast title
+    g.setColour(lightSurface ? colors::Obsidian.withAlpha(0.92f) : colors::WarmIvory.withAlpha(0.92f));
+    g.setFont(BrandFonts::instance().uiSemiBold(9.8f));
+    g.drawFittedText(title, topLabelArea, juce::Justification::centred, 1);
+
+    // Bottom recessed digital readout pill (matches mockup)
+    if (inlineEditor == nullptr)
     {
+        g.setColour(juce::Colours::black.withAlpha(0.24f));
+        g.fillRoundedRectangle(readoutArea.translated(0.8f, 1.2f), 2.5f);
+
+        g.setColour(colors::ObsidianRecess);
+        g.fillRoundedRectangle(readoutArea, 2.5f);
+
+        g.setColour(slider.isMouseOverOrDragging() ? colors::RoyalGold : colors::AntiqueBrassDark.withAlpha(0.85f));
+        g.drawRoundedRectangle(readoutArea, 2.5f, 0.85f);
+
         juce::String valStr;
         const double v = slider.getValue();
         if (suffix == "Hz")
         {
             if (v >= 1000.0)
-                valStr = juce::String(v * 0.001, 2) + " kHz";
+                valStr = juce::String(v * 0.001, 1) + " kHz";
             else
                 valStr = juce::String(juce::roundToInt(v)) + " Hz";
         }
         else if (suffix == "%")
         {
-            valStr = juce::String(juce::roundToInt(v)) + "%";
+            valStr = juce::String(juce::roundToInt(v)) + " %";
         }
         else
         {
             valStr = (v > 0.05 ? "+" : "") + juce::String(v, 1) + " dB";
         }
 
-        g.setColour(colors::RoyalGoldBright);
-        g.setFont(BrandFonts::instance().uiSemiBold(10.5f));
-        g.drawFittedText(valStr, labelArea.toNearestInt(), juce::Justification::centred, 1);
-    }
-    else
-    {
-        g.setColour(colors::WarmIvory.withAlpha(0.88f));
-        g.setFont(BrandFonts::instance().uiSemiBold(10.0f));
-        g.drawFittedText(title, labelArea.toNearestInt(), juce::Justification::centred, 1);
+        g.setColour(slider.isMouseOverOrDragging() ? colors::RoyalGoldBright : colors::WarmIvoryLight);
+        g.setFont(BrandFonts::instance().uiSemiBold(9.8f));
+        g.drawFittedText(valStr, readoutArea.reduced(2.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1);
     }
 }
 

@@ -63,42 +63,46 @@ void AnalogVuMeter::paint(juce::Graphics& g)
         return p;
     };
 
-    // Drop shadow behind bezel
-    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    // Layered 2D cast drop shadow onto light aged cream faceplate
+    for (const auto& pass : { std::pair<float, float>{ 3.5f, 0.10f },
+                              std::pair<float, float>{ 2.2f, 0.18f },
+                              std::pair<float, float>{ 1.2f, 0.28f } })
     {
+        g.setColour(juce::Colours::black.withAlpha(pass.second));
         auto shadow = buildArchPath(0.0f);
-        shadow.applyTransform(juce::AffineTransform::translation(0.0f, 2.0f));
+        shadow.applyTransform(juce::AffineTransform::translation(pass.first * 0.7f, pass.first));
         g.fillPath(shadow);
     }
 
-    // Outer Royal Gold Art Deco bezel
+    // Outer Antique Brass Art Deco bezel
     const auto outerPath = buildArchPath(0.0f);
-    juce::ColourGradient goldGrad(colors::RoyalGoldBright, bounds.getX(), bounds.getY(),
-                                  colors::RoyalGoldDim, bounds.getRight(), bounds.getBottom(), false);
+    juce::ColourGradient goldGrad(colors::BrassHighlight, bounds.getX(), bounds.getY(),
+                                  colors::AntiqueBrassDark, bounds.getRight(), bounds.getBottom(), false);
+    goldGrad.addColour(0.45, colors::RoyalGold);
     g.setGradientFill(goldGrad);
     g.fillPath(outerPath);
 
-    // Inner Deep Teal accent trim
-    const auto tealTrim = buildArchPath(2.6f);
-    g.setColour(colors::DeepTeal);
-    g.fillPath(tealTrim);
+    // Thick recessed dark obsidian inner bezel (matching mockup)
+    const auto obsidianBezel = buildArchPath(2.6f);
+    g.setColour(colors::ObsidianPanel);
+    g.fillPath(obsidianBezel);
 
-    // Inner thin gold lip
-    const auto innerGoldLip = buildArchPath(5.0f);
-    g.setColour(colors::RoyalGold.withAlpha(0.85f));
+    // Inner thin antique brass lip
+    const auto innerGoldLip = buildArchPath(5.4f);
+    g.setColour(colors::RoyalGold.darker(0.08f));
     g.fillPath(innerGoldLip);
 
-    // Warm Ivory backlit dial face
-    const auto facePath = buildArchPath(6.4f);
+    // Warm Ivory aged backlit dial face
+    const auto facePath = buildArchPath(6.8f);
     {
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(facePath);
 
-        const auto faceBounds = bounds.reduced(6.4f);
+        const auto faceBounds = bounds.reduced(6.8f);
         juce::ColourGradient ivoryBacklight(
-            colors::WarmIvory.brighter(0.04f),
+            colors::WarmIvoryLight,
             faceBounds.getCentreX(), faceBounds.getCentreY() * 0.95f,
-            colors::WarmIvoryEdge.darker(0.08f),
+            colors::WarmIvoryAged.darker(0.06f),
             faceBounds.getX(), faceBounds.getY(), true);
         g.setGradientFill(ivoryBacklight);
         g.fillRect(faceBounds);
@@ -172,15 +176,8 @@ void AnalogVuMeter::paint(juce::Graphics& g)
         g.setColour(colors::Obsidian.withAlpha(0.88f));
         g.setFont(BrandFonts::instance().uiSemiBold(std::clamp(faceBounds.getHeight() * 0.145f, 10.0f, 15.0f)));
         g.drawText(label,
-                   juce::Rectangle<float>(faceBounds.getX(), faceBounds.getY() + faceBounds.getHeight() * 0.58f,
+                   juce::Rectangle<float>(faceBounds.getX(), faceBounds.getY() + faceBounds.getHeight() * 0.62f,
                                           faceBounds.getWidth(), 18.0f),
-                   juce::Justification::centred, false);
-
-        g.setColour(colors::Obsidian.withAlpha(0.55f));
-        g.setFont(BrandFonts::instance().uiSemiBold(std::clamp(faceBounds.getHeight() * 0.082f, 7.5f, 9.5f)));
-        g.drawText("0 VU = -18 dBFS",
-                   juce::Rectangle<float>(faceBounds.getX(), faceBounds.getY() + faceBounds.getHeight() * 0.72f,
-                                          faceBounds.getWidth(), 12.0f),
                    juce::Justification::centred, false);
 
         // Needle with subtle drop shadow
@@ -219,9 +216,9 @@ void AnalogVuMeter::paint(juce::Graphics& g)
         g.setGradientFill(glassGrad);
         g.fillPath(sheen);
 
-        // Inner recessed shadow along rim
-        g.setColour(juce::Colours::black.withAlpha(0.28f));
-        g.strokePath(facePath, juce::PathStrokeType(2.0f));
+        // Deep inner recess shadow along bezel rim
+        g.setColour(juce::Colours::black.withAlpha(0.36f));
+        g.strokePath(facePath, juce::PathStrokeType(2.4f));
     }
 }
 } // namespace obelisk::ui

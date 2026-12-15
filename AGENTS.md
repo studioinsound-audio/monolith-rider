@@ -1,23 +1,21 @@
-# OBELISK DSP — Engineering & Brand Standards
+# InSound audio — Engineering & Brand Standards
 
-Always-on workspace rules for all **OBELISK DSP** plugins (**MONOLITH** family: `MONOLITH RIDER`, `MONOLITH EQ`, `MONOLITH COMP`, etc.).
+Always-on workspace rules for all **InSound audio** plugins (**MONOLITH** family: `MONOLITH RIDER`, `MONOLITH EQ`, `MONOLITH COMP`, etc.).
 
 ---
 
 ## 1. Brand & Visual Identity (`libs/obelisk_ui/`)
 
-- **Brand Name:** `OBELISK DSP` — always ALL CAPS, symmetrical layout.
-  - `OBELISK`: Google Font **Chonburi** (`.ttf` embedded via JUCE `BinaryData`).
-  - `DSP`: Google Font **Zen Tokyo Zoo** (`.ttf` embedded via JUCE `BinaryData`).
-- **Plugin Family:** `MONOLITH <TYPE>` (e.g., `MONOLITH RIDER`), always ALL CAPS, centered in the top stepped Art Déco crest, vertically mirrored by the centered `OBELISK DSP` crest at the bottom.
-- **Official 5-Color Palette:**
-  - `#0D0D0D` — Matte Obsidian Noir (main chassis, recesses, shadows)
-  - `#1F5F5B` — Deep Art Déco Teal / Jade (oscilloscope tint, secondary active states)
+- **Brand Name:** `InSound audio` — official embedded vector mark (`libs/obelisk_ui/assets/insound_logo.svg`, sourced from `logo.svg` via JUCE `BinaryData`).
+- **Plugin Family:** `MONOLITH <TYPE>` (e.g., `MONOLITH RIDER`), always ALL CAPS, centered in the top stepped Art Déco crest, vertically mirrored by the centered `InSound audio` crest at the bottom.
+- **Official 5-Color Palette (Light Aged Vintage Edition):**
+  - `#F5F0E1` — Aged Warm Ivory Cream (primary weathered/scratched enamel faceplate, backlit VU dial faces, bright highlights)
+  - `#0D0D0D` — Matte Obsidian Noir (high-contrast engraved labels, knob recesses, fader cap, oscilloscope/fader recesses, 2D cast shadows, `InSound audio` mark)
+  - `#1F5F5B` — Deep Art Déco Teal / Jade (oscilloscope glass tint, Art Déco trim bars, active toggle buttons, active knob arcs)
   - `#046307` — Imperial Emerald (active boost curve, `RIDE` LED, upward fader glow)
-  - `#D4AF37` — Royal Antique Brass Gold (stepped frames, bezels, knob rings, `TARGET`, `AUTO LEARN`, titles)
-  - `#F5F0E1` — Warm Ivory Cream (backlit VU dial faces, crisp labels, dB readouts, fader groove)
+  - `#D4AF37` — Royal Antique Brass Gold (stepped frames, machined metallic knob faces/bezels, VU outer trim, `TARGET`, `AUTO LEARN`, `PAUSE` LED)
   - *(Harmonized deep crimson/copper reserved strictly for audio alerts: `WRITE`, `CLIP`, VU overload zone, and `CUT` curve.)*
-- **Pure 2D Vector Code Policy:** Zero PNGs and zero external SVGs in plugin UI. Draw all Art Déco 90-degree stepped frames, VUs, knobs, motorized faders, oscilloscope waveforms, and subtle procedural brushed-metal grain mathematically in JUCE C++ using exact mirrored coordinates (`x` / `width - x`, `y` / `height - y`).
+- **Pure 2D Vector & Procedural Code Policy:** Zero external raster PNGs in plugin UI. Draw all Art Déco 90-degree stepped frames, VUs, machined metallic knobs, motorized faders, oscilloscope waveforms, subtle procedural aged/scratched cream enamel grain, and the embedded `InSound audio` vector logo mathematically in JUCE C++ using exact mirrored coordinates (`x` / `width - x`, `y` / `height - y`).
 
 ---
 

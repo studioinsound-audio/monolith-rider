@@ -116,14 +116,27 @@ void OscilloscopeDisplay::resized()
 
 void OscilloscopeDisplay::paint(juce::Graphics& g)
 {
-    const auto outer = getLocalBounds().toFloat().reduced(2.0f);
+    const auto outer = getLocalBounds().toFloat().reduced(3.5f);
     const auto scr = getScreenBounds();
 
-    // Outer Royal Gold + Deep Teal bezel
-    g.setColour(ui::colors::RoyalGold.withAlpha(0.85f));
+    // Multi-layered 2D cast shadow onto light aged cream faceplate
+    for (const auto& pass : { std::pair<float, float>{ 3.8f, 0.10f },
+                              std::pair<float, float>{ 2.4f, 0.18f },
+                              std::pair<float, float>{ 1.2f, 0.28f } })
+    {
+        g.setColour(juce::Colours::black.withAlpha(pass.second));
+        g.fillRoundedRectangle(outer.translated(pass.first * 0.65f, pass.first), 6.0f);
+    }
+
+    // Outer Antique Brass + Deep Teal/Obsidian recessed bezel
+    juce::ColourGradient brassBezel(ui::colors::BrassHighlight, outer.getX(), outer.getY(),
+                                    ui::colors::AntiqueBrassDark, outer.getRight(), outer.getBottom(), false);
+    brassBezel.addColour(0.5, ui::colors::RoyalGold);
+    g.setGradientFill(brassBezel);
     g.fillRoundedRectangle(outer, 6.0f);
-    g.setColour(ui::colors::DeepTeal);
-    g.fillRoundedRectangle(outer.reduced(2.0f), 5.0f);
+
+    g.setColour(ui::colors::DeepTealDark);
+    g.fillRoundedRectangle(outer.reduced(2.2f), 5.0f);
     g.setColour(ui::colors::ObsidianRecess);
     g.fillRoundedRectangle(scr, 4.0f);
 
