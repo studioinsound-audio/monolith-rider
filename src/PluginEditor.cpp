@@ -105,7 +105,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
         if (auto* p = apvts.getParameter(state::params::riderGainDb))
         {
             p->beginChangeGesture();
-            p->setValueNotifyingHost(p->convertTo0to1(db));
+            p->setValueNotifyingHost(p->convertTo0to1(std::clamp(db, -12.0f, 6.0f)));
             p->endChangeGesture();
         }
     };
@@ -126,7 +126,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     tooltipToggleBtn.setTooltip("AJUDA (?): Liga ou desliga as mensagens de dica ao passar o mouse sobre os botoes e knobs.");
     advDrawerBtn.setTooltip("ADV: Abre ajustes finos de Range Min/Max, Pausa (Pause Gain/Mode), Filtros do Detector (HP/LP) e Listen.");
     autoOffBtn.setTooltip("OFF: Motor interno controla o fader sem ler nem gravar automacao na DAW.");
-    autoWriteBtn.setTooltip("WRITE: Grava 'Rider Fader' (para READ no plugin) e 'DAW Fader Copy' (escalado a 0 dB = 85% para copiar direto para o fader de volume da track no Ableton/DAW).");
+    autoWriteBtn.setTooltip("WRITE: Grava uma unica curva 'Rider Fader' calibrada a 0 dB = 85%. Serve tanto para o modo READ do plugin quanto para copiar direto para o fader de volume da track no Ableton/DAW sem queda de volume.");
     autoReadBtn.setTooltip("READ: Desliga o motor automatico e segue fielmente a automacao gravada em 'Rider Fader' na DAW.");
     dirBothBtn.setTooltip("BOTH: Permite aumentar trechos baixos e abaixar trechos altos.");
     dirBoostBtn.setTooltip("BOOST: Apenas aumenta trechos baixos (nunca reduz abaixo de 0 dB).");

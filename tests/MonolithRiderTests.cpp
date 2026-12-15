@@ -618,9 +618,11 @@ void testReadModeFastTrackingAndDawFaderCopyScale()
     expect(std::abs(proc.getRiderGainDb() - (-4.5f)) < 0.5f,
            "READ mode must track -4.5 dB DAW automation rapidly even at 0% Speed");
 
-    // 3. WRITE mode must mirror unity 0 dB onto dawFaderOut at normalized 0.85 (Ableton Track Fader scale)
-    auto* dawParam = proc.getAPVTS().getParameter(pIds::dawFaderOut);
-    expect(dawParam != nullptr, "DAW Fader Copy parameter must exist");
+    // 3. Single automation curve only (no dawFaderOut) & Rider Fader writes unity 0 dB at 0.85 normalized
+    expect(proc.getAPVTS().getParameter("dawFaderOut") == nullptr,
+           "Dual dawFaderOut parameter must be removed to avoid DAW automation conflicts");
+    auto* riderParam = proc.getAPVTS().getParameter(pIds::riderGainDb);
+    expect(riderParam != nullptr, "Rider Fader parameter must exist");
 
     setParam(proc, pIds::speed, 95.0f);
     setParam(proc, pIds::targetDb, -18.0f);
@@ -633,20 +635,20 @@ void testReadModeFastTrackingAndDawFaderCopyScale()
     const float unityAmp = obelisk::dsp::dbToLinear(-18.0f) * 1.41421356f;
     processBlocks(proc, unityAmp, 140);
     proc.processAutomationTick();
-    expect(std::abs(dawParam->getValue() - 0.85f) < 0.015f,
-           "DAW Fader Copy must sit at 0.85 normalized for 0 dB unity gain");
+    expect(std::abs(riderParam->getValue() - 0.85f) < 0.015f,
+           "Rider Fader must sit at 0.85 normalized for 0 dB unity gain");
 
     const float quietAmp = obelisk::dsp::dbToLinear(-21.0f) * 1.41421356f; // ~ +3 dB boost
     processBlocks(proc, quietAmp, 140);
     proc.processAutomationTick();
-    expect(std::abs(dawParam->getValue() - 0.925f) < 0.02f,
-           "DAW Fader Copy must write ~0.925 normalized for +3 dB boost");
+    expect(std::abs(riderParam->getValue() - 0.925f) < 0.02f,
+           "Rider Fader must write ~0.925 normalized for +3 dB boost");
 
     const float loudAmp = obelisk::dsp::dbToLinear(-15.0f) * 1.41421356f; // ~ -3 dB cut
     processBlocks(proc, loudAmp, 140);
     proc.processAutomationTick();
-    expect(std::abs(dawParam->getValue() - 0.775f) < 0.02f,
-           "DAW Fader Copy must write ~0.775 normalized for -3 dB cut");
+    expect(std::abs(riderParam->getValue() - 0.775f) < 0.02f,
+           "Rider Fader must write ~0.775 normalized for -3 dB cut");
 
     // 4. PAUSE GAIN (-9 dB) & SOFT GATE must attenuate below -6 dB during silence even with +/-3 dB Range limits
     setParam(proc, pIds::automationMode, 0.0f); // Off

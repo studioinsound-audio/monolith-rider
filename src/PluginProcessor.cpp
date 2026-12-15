@@ -31,8 +31,7 @@ MonolithRiderAudioProcessor::MonolithRiderAudioProcessor()
     pIdleMode = apvts.getRawParameterValue(state::params::idleMode);
     pListenMode = apvts.getRawParameterValue(state::params::listenMode);
 
-    automationBridge.attachParameters(apvts.getParameter(state::params::riderGainDb),
-                                      apvts.getParameter(state::params::dawFaderOut));
+    automationBridge.attachParameter(apvts.getParameter(state::params::riderGainDb));
     abManager.initialiseFrom(apvts);
 
     apvts.addParameterListener(state::params::latencyMode, this);
@@ -346,9 +345,8 @@ void MonolithRiderAudioProcessor::processAutomationTick()
                             : 0;
     const auto mode = static_cast<dsp::AutomationMode>(autoInt);
     const float currentGain = riderGainDbAtomic.load(std::memory_order_relaxed);
-    const float outputTrim = (pOutputDb != nullptr) ? pOutputDb->load(std::memory_order_relaxed) : 0.0f;
     const bool playing = hostTransportPlayingAtomic.load(std::memory_order_relaxed);
-    automationBridge.update(mode, currentGain, currentGain + outputTrim, playing);
+    automationBridge.update(mode, currentGain, playing);
 }
 
 void MonolithRiderAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue)

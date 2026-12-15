@@ -74,11 +74,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     layout.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { params::riderGainDb, 1 }, "Rider Fader",
-        juce::NormalisableRange<float>(-12.0f, 12.0f, 0.05f), 0.0f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
-
-    layout.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { params::dawFaderOut, 1 }, "DAW Fader Copy",
         juce::NormalisableRange<float>(-34.0f, 6.0f, 0.05f), 0.0f,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction(dbString)));
 
@@ -190,18 +185,12 @@ AutomationBridge::~AutomationBridge()
 
 void AutomationBridge::attachParameter(juce::RangedAudioParameter* param) noexcept
 {
-    attachParameters(param, nullptr);
-}
-
-void AutomationBridge::attachParameters(juce::RangedAudioParameter* rider, juce::RangedAudioParameter* dawFader) noexcept
-{
-    if (riderParam != rider || dawFaderParam != dawFader)
+    if (riderParam != param)
         endGestureIfActive();
-    riderParam = rider;
-    dawFaderParam = dawFader;
+    riderParam = param;
 }
 
-void AutomationBridge::update(dsp::AutomationMode mode, float riderGainDb, float totalOutputGainDb, bool transportPlaying)
+void AutomationBridge::update(dsp::AutomationMode mode, float riderGainDb, bool transportPlaying)
 {
     if (riderParam == nullptr)
         return;
@@ -215,44 +204,24 @@ void AutomationBridge::update(dsp::AutomationMode mode, float riderGainDb, float
     if (!gestureActive)
     {
         riderParam->beginChangeGesture();
-        if (dawFaderParam != nullptr)
-            dawFaderParam->beginChangeGesture();
         gestureActive = true;
         lastSentNormalized = -1.0f;
-        lastSentDawNormalized = -1.0f;
     }
 
-    const float clampedRiderDb = std::clamp(riderGainDb, -12.0f, 12.0f);
+    const float clampedRiderDb = std::clamp(riderGainDb, -12.0f, 6.0f);
     const float norm = riderParam->convertTo0to1(clampedRiderDb);
-    if (lastSentNormalized < 0.0f || std::abs(norm - lastSentNormalized) > 0.002f)
+    if (lastSentNormalized < 0.0f || std::abs(norm - lastSentNormalized) > 0.0015f)
     {
         riderParam->setValueNotifyingHost(norm);
         lastSentNormalized = norm;
-    }
-
-    if (dawFaderParam != nullptr)
-    {
-        const float clampedDawDb = std::clamp(totalOutputGainDb, -12.0f, 6.0f);
-        const float dawNorm = dawFaderParam->convertTo0to1(clampedDawDb);
-        if (lastSentDawNormalized < 0.0f || std::abs(dawNorm - lastSentDawNormalized) > 0.0015f)
-        {
-            dawFaderParam->setValueNotifyingHost(dawNorm);
-            lastSentDawNormalized = dawNorm;
-        }
     }
 }
 
 void AutomationBridge::endGestureIfActive() noexcept
 {
-    if (gestureActive)
-    {
-        if (riderParam != nullptr)
-            riderParam->endChangeGesture();
-        if (dawFaderParam != nullptr)
-            dawFaderParam->endChangeGesture();
-    }
+    if (gestureActive && riderParam != nullptr)
+        riderParam->endChangeGesture();
     gestureActive = false;
     lastSentNormalized = -1.0f;
-    lastSentDawNormalized = -1.0f;
 }
 } // namespace obelisk::state
