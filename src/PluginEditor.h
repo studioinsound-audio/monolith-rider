@@ -27,6 +27,7 @@ private:
     void syncUiFromProcessorState();
     void setChoiceParameter(const char* paramId, int index);
     void openPresetMenu();
+    void applyTooltipPreference();
 
     MonolithRiderAudioProcessor& processor;
     juce::AudioProcessorValueTreeState& apvts;
@@ -43,6 +44,7 @@ private:
 
     ui::ObeliskPillButton liveModeBtn { "LIVE 0ms", ui::colors::DeepTeal };
     ui::ObeliskPillButton studioModeBtn { "STUDIO", ui::colors::DeepTeal };
+    ui::ObeliskPillButton tooltipToggleBtn { "?", ui::colors::DeepTeal };
     ui::ObeliskPillButton advDrawerBtn { "ADV", ui::colors::RoyalGold };
 
     // Twin Arched VUs & Oscilloscope

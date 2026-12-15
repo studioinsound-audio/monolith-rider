@@ -23,7 +23,7 @@ void ConsoleFader::setRangeLimits(float minDb, float maxDb, float idleDb) noexce
 {
     const float lo = std::clamp(std::min(minDb, maxDb), -12.0f, 12.0f);
     const float hi = std::clamp(std::max(minDb, maxDb), -12.0f, 12.0f);
-    const float idle = std::clamp(idleDb, lo, hi);
+    const float idle = std::clamp(idleDb, -12.0f, 12.0f);
 
     if (std::abs(lo - rangeMinDb) > 0.05f || std::abs(hi - rangeMaxDb) > 0.05f || std::abs(idle - idleGainDb) > 0.05f)
     {
@@ -174,7 +174,7 @@ void ConsoleFader::paint(juce::Graphics& g)
     g.drawText("MIN", juce::Rectangle<float>(rightBaseX + 10.0f, yMin - 6.0f, 28.0f, 12.0f),
                juce::Justification::centredLeft, false);
 
-    // IDLE arrow marker
+    // PAUSE arrow marker
     juce::Path idleArrow;
     idleArrow.startNewSubPath(rightBaseX + 1.0f, yIdle);
     idleArrow.lineTo(rightBaseX + 7.0f, yIdle - 4.0f);
@@ -182,7 +182,7 @@ void ConsoleFader::paint(juce::Graphics& g)
     idleArrow.closeSubPath();
     g.setColour(colors::RoyalGold);
     g.fillPath(idleArrow);
-    g.drawText("IDLE", juce::Rectangle<float>(rightBaseX + 10.0f, yIdle - 6.0f, 28.0f, 12.0f),
+    g.drawText("PAUSE", juce::Rectangle<float>(rightBaseX + 10.0f, yIdle - 6.0f, 34.0f, 12.0f),
                juce::Justification::centredLeft, false);
 
     // Sculpted beveled console fader cap

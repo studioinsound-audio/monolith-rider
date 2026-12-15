@@ -122,6 +122,10 @@ public:
     void processAutomationTick();
     bool isAutomationGestureActive() const noexcept { return automationBridge.isGestureActive(); }
 
+    // UI Tooltip visibility preference (persisted in plugin state)
+    bool isTooltipsEnabled() const noexcept { return tooltipsEnabledAtomic.load(std::memory_order_relaxed); }
+    void setTooltipsEnabled(bool enabled) noexcept { tooltipsEnabledAtomic.store(enabled, std::memory_order_relaxed); }
+
 private:
     void parameterChanged(const juce::String& parameterID, float newValue) override;
     void timerCallback() override;
@@ -178,6 +182,7 @@ private:
     std::atomic<bool> isRidingAtomic { false };
     std::atomic<bool> clipFlagAtomic { false };
     std::atomic<bool> clipLatchedAtomic { false };
+    std::atomic<bool> tooltipsEnabledAtomic { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MonolithRiderAudioProcessor)
 };

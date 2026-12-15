@@ -587,6 +587,85 @@ void testSmoothAutomationCurveAndTransportSafety()
     expect(proc.isAutomationGestureActive(), "Write mode automation gesture must be active while running");
     expect(maxTickDelta < 1.5f, "Written automation curve must move smoothly (< 1.5 dB per 30 Hz tick)");
 }
+
+// 14. READ Mode Fast Tracking, Non-Automatable Modes, DAW Fader Copy Scale (0 dB = 0.85) & Pause Gain
+void testReadModeFastTrackingAndDawFaderCopyScale()
+{
+    std::cout << "[TEST 14] ReadModeFastTrackingAndDawFaderCopyScale\n";
+    MonolithRiderAudioProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+
+    // 1. automationMode and listenMode must be non-automatable so DAW Write never overwrites user READ choice
+    auto* autoModeParam = proc.getAPVTS().getParameter(pIds::automationMode);
+    auto* listenModeParam = proc.getAPVTS().getParameter(pIds::listenMode);
+    expect(autoModeParam != nullptr && !autoModeParam->isAutomatable(),
+           "Automation mode selector must not be automatable");
+    expect(listenModeParam != nullptr && !listenModeParam->isAutomatable(),
+           "Listen mode selector must not be automatable");
+
+    // 2. READ mode must track fast DAW automation steps even when Speed = 0%
+    setParam(proc, pIds::speed, 0.0f);
+    setParam(proc, pIds::automationMode, 2.0f); // Read
+
+    const float testAmp = obelisk::dsp::dbToLinear(-20.0f) * 1.41421356f;
+    setParam(proc, pIds::riderGainDb, 5.0f);
+    processBlocks(proc, testAmp, 8); // ~85 ms
+    expect(std::abs(proc.getRiderGainDb() - 5.0f) < 0.5f,
+           "READ mode must track +5.0 dB DAW automation rapidly even at 0% Speed");
+
+    setParam(proc, pIds::riderGainDb, -4.5f);
+    processBlocks(proc, testAmp, 8); // ~85 ms
+    expect(std::abs(proc.getRiderGainDb() - (-4.5f)) < 0.5f,
+           "READ mode must track -4.5 dB DAW automation rapidly even at 0% Speed");
+
+    // 3. WRITE mode must mirror unity 0 dB onto dawFaderOut at normalized 0.85 (Ableton Track Fader scale)
+    auto* dawParam = proc.getAPVTS().getParameter(pIds::dawFaderOut);
+    expect(dawParam != nullptr, "DAW Fader Copy parameter must exist");
+
+    setParam(proc, pIds::speed, 95.0f);
+    setParam(proc, pIds::targetDb, -18.0f);
+    setParam(proc, pIds::noiseFloorDb, -54.0f);
+    setParam(proc, pIds::rangeMaxDb, 6.0f);
+    setParam(proc, pIds::rangeMinDb, -6.0f);
+    setParam(proc, pIds::outputDb, 0.0f);
+    setParam(proc, pIds::automationMode, 1.0f); // Write
+
+    const float unityAmp = obelisk::dsp::dbToLinear(-18.0f) * 1.41421356f;
+    processBlocks(proc, unityAmp, 140);
+    proc.processAutomationTick();
+    expect(std::abs(dawParam->getValue() - 0.85f) < 0.015f,
+           "DAW Fader Copy must sit at 0.85 normalized for 0 dB unity gain");
+
+    const float quietAmp = obelisk::dsp::dbToLinear(-21.0f) * 1.41421356f; // ~ +3 dB boost
+    processBlocks(proc, quietAmp, 140);
+    proc.processAutomationTick();
+    expect(std::abs(dawParam->getValue() - 0.925f) < 0.02f,
+           "DAW Fader Copy must write ~0.925 normalized for +3 dB boost");
+
+    const float loudAmp = obelisk::dsp::dbToLinear(-15.0f) * 1.41421356f; // ~ -3 dB cut
+    processBlocks(proc, loudAmp, 140);
+    proc.processAutomationTick();
+    expect(std::abs(dawParam->getValue() - 0.775f) < 0.02f,
+           "DAW Fader Copy must write ~0.775 normalized for -3 dB cut");
+
+    // 4. PAUSE GAIN (-9 dB) & SOFT GATE must attenuate below -6 dB during silence even with +/-3 dB Range limits
+    setParam(proc, pIds::automationMode, 0.0f); // Off
+    setParam(proc, pIds::rangeMaxDb, 3.0f);
+    setParam(proc, pIds::rangeMinDb, -3.0f);
+    setParam(proc, pIds::idleGainDb, -9.0f);
+    setParam(proc, pIds::idleMode, 0.0f); // Return
+    const float silenceAmp = obelisk::dsp::dbToLinear(-60.0f) * 1.41421356f;
+    processBlocks(proc, silenceAmp, 220);
+    expect(proc.getRiderGainDb() < -7.5f,
+           "Pause Gain (-9 dB) must work during silence even when active Range Min is -3 dB");
+
+    setParam(proc, pIds::idleGainDb, 0.0f);
+    setParam(proc, pIds::idleMode, 2.0f); // Soft Gate
+    processBlocks(proc, unityAmp, 120);
+    processBlocks(proc, silenceAmp, 240);
+    expect(proc.getRiderGainDb() < -7.5f,
+           "Soft Gate mode must attenuate cleanly during silence even with +/-3 dB active Range");
+}
 } // namespace
 
 int main()
@@ -606,10 +685,11 @@ int main()
     testPreservesTransientsNotACompressor();
     testAutoLearnGentleThreeDbCapAndUnityTarget();
     testSmoothAutomationCurveAndTransportSafety();
+    testReadModeFastTrackingAndDawFaderCopyScale();
 
     if (gFailures == 0)
     {
-        std::cout << "\nALL 13 INTEGRATION TESTS PASSED.\n";
+        std::cout << "\nALL 14 INTEGRATION TESTS PASSED.\n";
         return 0;
     }
 

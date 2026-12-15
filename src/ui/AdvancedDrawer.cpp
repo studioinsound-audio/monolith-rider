@@ -7,13 +7,20 @@ AdvancedDrawer::AdvancedDrawer(MonolithRiderAudioProcessor& proc)
     : apvts(proc.getAPVTS()),
       rangeMaxKnob("RANGE MAX", apvts, state::params::rangeMaxDb, "dB"),
       rangeMinKnob("RANGE MIN", apvts, state::params::rangeMinDb, "dB"),
-      idleGainKnob("IDLE GAIN", apvts, state::params::idleGainDb, "dB"),
+      idleGainKnob("PAUSE GAIN", apvts, state::params::idleGainDb, "dB"),
       detectorHpKnob("DET HP", apvts, state::params::detectorHpHz, "Hz"),
       detectorLpKnob("DET LP", apvts, state::params::detectorLpHz, "Hz"),
       scSpeedKnob("SC SPEED", apvts, state::params::sidechainSpeed, "%")
 {
     for (auto* k : { &rangeMaxKnob, &rangeMinKnob, &idleGainKnob, &detectorHpKnob, &detectorLpKnob, &scSpeedKnob })
         addAndMakeVisible(*k);
+
+    rangeMaxKnob.setTooltipText("RANGE MAX (dB): Limite maximo que o fader pode SUBIR nos trechos mais baixos da voz.");
+    rangeMinKnob.setTooltipText("RANGE MIN (dB): Limite maximo que o fader pode DESCER nos trechos mais altos da voz.");
+    idleGainKnob.setTooltipText("PAUSE GAIN (dB): Posicao de repouso do fader quando nao ha voz ativa (modo RETURN). Use -6 a -9 dB para limpar respiracoes.");
+    detectorHpKnob.setTooltipText("DET HP (Hz): Corte de graves apenas na leitura do detector (nao corta graves do seu audio). Evita que bumbo/subgrave engane o Rider.");
+    detectorLpKnob.setTooltipText("DET LP (Hz): Corte de agudos apenas na leitura do detector (nao altera o brilho do audio). Evita que sibilancia excessiva ou pratos enganem o Rider.");
+    scSpeedKnob.setTooltipText("SC SPEED (%): Velocidade da analise do sinal Sidechain. Valores baixos acompanham o volume medio da mix; altos reagem rapido a batidas.");
 
     idleReturnBtn.onClick = [this] { setChoiceParam(state::params::idleMode, 0); };
     idleHoldBtn.onClick   = [this] { setChoiceParam(state::params::idleMode, 1); };
@@ -23,7 +30,21 @@ AdvancedDrawer::AdvancedDrawer(MonolithRiderAudioProcessor& proc)
     listenDetBtn.onClick  = [this] { setChoiceParam(state::params::listenMode, 1); };
     listenScBtn.onClick   = [this] { setChoiceParam(state::params::listenMode, 2); };
 
-    for (auto* b : { &idleReturnBtn, &idleHoldBtn, &idleGateBtn, &listenOffBtn, &listenDetBtn, &listenScBtn })
+    closeBtn.onClick = [this]
+    {
+        if (onCloseRequested)
+            onCloseRequested();
+    };
+
+    idleReturnBtn.setTooltip("RETURN: Quando a voz para, o fader volta suavemente para a posicao definida em PAUSE GAIN.");
+    idleHoldBtn.setTooltip("HOLD: Quando a voz para, o fader congela onde estava sem pular para respiracoes entre frases.");
+    idleGateBtn.setTooltip("SOFT GATE: Quando a voz para, o fader desce no minimo -9 dB (ou menos) como um gate suave de silencio.");
+    listenOffBtn.setTooltip("LISTEN OFF: Saida normal de audio com o nivelamento do Rider aplicado.");
+    listenDetBtn.setTooltip("DETECTOR (SOLO): Ouve exatamente o sinal filtrado (HP/LP + Ear Weight) que o detector esta analisando. Use apenas para ajuste.");
+    listenScBtn.setTooltip("SIDECHAIN (SOLO): Ouve o sinal externo que esta entrando no bus de Sidechain. Use apenas para conferencia.");
+    closeBtn.setTooltip("Fechar o painel avancado (ADV).");
+
+    for (auto* b : { &idleReturnBtn, &idleHoldBtn, &idleGateBtn, &listenOffBtn, &listenDetBtn, &listenScBtn, &closeBtn })
         addAndMakeVisible(*b);
 
     syncChoiceButtons();
@@ -68,22 +89,24 @@ void AdvancedDrawer::paint(juce::Graphics& g)
 
     g.setColour(ui::colors::RoyalGold);
     g.setFont(ui::BrandFonts::instance().uiSemiBold(11.5f));
-    g.drawText("ADVANCED DSP & DETECTOR ROUTING",
-               juce::Rectangle<float>(b.getX() + 14.0f, b.getY() + 8.0f, b.getWidth() - 28.0f, 18.0f),
+    g.drawText("CONTROLES AVANCADOS DO DETECTOR E PAUSA",
+               juce::Rectangle<float>(b.getX() + 14.0f, b.getY() + 8.0f, b.getWidth() - 54.0f, 18.0f),
                juce::Justification::centredLeft, false);
 
     g.setColour(ui::colors::WarmIvory.withAlpha(0.70f));
     g.setFont(ui::BrandFonts::instance().uiSemiBold(9.5f));
-    g.drawText("IDLE BEHAVIOR",
+    g.drawText("EM PAUSA (SEM VOZ)",
                juce::Rectangle<float>(b.getX() + 14.0f, b.getBottom() - 62.0f, 220.0f, 14.0f),
                juce::Justification::centredLeft, false);
-    g.drawText("AUDITION MONITOR (BYPASSES OUTPUT WHEN ACTIVE)",
+    g.drawText("ESCUTA (SOLO DO SINAL)",
                juce::Rectangle<float>(b.getCentreX() + 8.0f, b.getBottom() - 62.0f, b.getWidth() * 0.45f, 14.0f),
                juce::Justification::centredLeft, false);
 }
 
 void AdvancedDrawer::resized()
 {
+    closeBtn.setBounds(getWidth() - 36, 9, 24, 18);
+
     auto area = getLocalBounds().reduced(14, 10);
     area.removeFromTop(22);
 

@@ -10,6 +10,7 @@ inline constexpr const char* perceptual = "perceptual";
 inline constexpr const char* sidechainSens = "sidechainSens";
 inline constexpr const char* outputDb = "outputDb";
 inline constexpr const char* riderGainDb = "riderGainDb";
+inline constexpr const char* dawFaderOut = "dawFaderOut";
 
 inline constexpr const char* rangeMaxDb = "rangeMaxDb";
 inline constexpr const char* rangeMinDb = "rangeMinDb";

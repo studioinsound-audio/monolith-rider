@@ -64,6 +64,11 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
 
     liveModeBtn.onClick   = [this] { setChoiceParameter(state::params::latencyMode, 0); };
     studioModeBtn.onClick = [this] { setChoiceParameter(state::params::latencyMode, 1); };
+    tooltipToggleBtn.onClick = [this]
+    {
+        processor.setTooltipsEnabled(!processor.isTooltipsEnabled());
+        applyTooltipPreference();
+    };
     advDrawerBtn.onClick  = [this]
     {
         drawerOpen = !drawerOpen;
@@ -74,8 +79,16 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
         repaint();
     };
 
+    advancedDrawer.onCloseRequested = [this]
+    {
+        drawerOpen = false;
+        advDrawerBtn.setToggleState(false, juce::dontSendNotification);
+        advancedDrawer.setVisible(false);
+        repaint();
+    };
+
     for (auto* b : { &prevPresetBtn, &presetNameBtn, &nextPresetBtn, &slotABtn, &slotBBtn,
-                     &liveModeBtn, &studioModeBtn, &advDrawerBtn })
+                     &liveModeBtn, &studioModeBtn, &tooltipToggleBtn, &advDrawerBtn })
         addAndMakeVisible(*b);
 
     addAndMakeVisible(inputVu);
@@ -101,7 +114,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
         addAndMakeVisible(*k);
 
     targetKnob.setTooltipText("TARGET (dBFS RMS): Nivel alvo da voz. Padrao -18 dBFS = 0 VU na mesa analogica. Ajuste para manter a estrutura de ganho original.");
-    noiseKnob.setTooltipText("ACTIVITY FLOOR (dBFS): Nivel minimo de voz ativa. Abaixo dele o fader entra em Idle e nao tenta levantar respiracoes ou silencio.");
+    noiseKnob.setTooltipText("ACTIVITY FLOOR (dBFS): Nivel minimo de voz ativa. Abaixo dele o fader entra em Pausa (PAUSE) e nao tenta levantar respiracoes ou silencio.");
     speedKnob.setTooltipText("SPEED (%): Velocidade da mao no fader. Baixo = fraseado longo e suave; Alto = acompanhamento rapido palavra por palavra.");
     mixKnob.setTooltipText("MIX (%): Intensidade do movimento automatico do Rider (0% = desligado, 100% = atuacao completa).");
     perceptualKnob.setTooltipText("EAR WEIGHT (%): Ponderacao auditiva (curva K-weighting compensada a 1 kHz). Foca na presenca percebida pelo ouvido sem alterar o ganho medio.");
@@ -110,10 +123,11 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
 
     liveModeBtn.setTooltip("LIVE 0ms: Latencia zero real para palco ou gravacao monitorada.");
     studioModeBtn.setTooltip("STUDIO: Look-ahead de 10 ms para antecipar frases sem comprimir transientes.");
-    advDrawerBtn.setTooltip("ADV: Abre controles finos de Range Min/Max, Idle Mode, Filtros HP/LP e Listen.");
+    tooltipToggleBtn.setTooltip("AJUDA (?): Liga ou desliga as mensagens de dica ao passar o mouse sobre os botoes e knobs.");
+    advDrawerBtn.setTooltip("ADV: Abre ajustes finos de Range Min/Max, Pausa (Pause Gain/Mode), Filtros do Detector (HP/LP) e Listen.");
     autoOffBtn.setTooltip("OFF: Motor interno controla o fader sem ler nem gravar automacao na DAW.");
-    autoWriteBtn.setTooltip("WRITE: Envia os movimentos suaves do Rider para a trilha de automacao da DAW enquanto o play estiver rodando.");
-    autoReadBtn.setTooltip("READ: Desliga o motor interno e segue a curva gravada na DAW.");
+    autoWriteBtn.setTooltip("WRITE: Grava 'Rider Fader' (para READ no plugin) e 'DAW Fader Copy' (escalado a 0 dB = 85% para copiar direto para o fader de volume da track no Ableton/DAW).");
+    autoReadBtn.setTooltip("READ: Desliga o motor automatico e segue fielmente a automacao gravada em 'Rider Fader' na DAW.");
     dirBothBtn.setTooltip("BOTH: Permite aumentar trechos baixos e abaixar trechos altos.");
     dirBoostBtn.setTooltip("BOOST: Apenas aumenta trechos baixos (nunca reduz abaixo de 0 dB).");
     dirCutBtn.setTooltip("CUT: Apenas reduz trechos altos (nunca sobe acima de 0 dB).");
@@ -145,10 +159,25 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     setResizeLimits(780, 439, 1820, 1024);
     setSize(kDefaultW, kDefaultH);
 
-    tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 450);
+    applyTooltipPreference();
 
     syncUiFromProcessorState();
     startTimerHz(60);
+}
+
+void MonolithRiderAudioProcessorEditor::applyTooltipPreference()
+{
+    const bool enabled = processor.isTooltipsEnabled();
+    tooltipToggleBtn.setToggleState(enabled, juce::dontSendNotification);
+    if (enabled)
+    {
+        if (tooltipWindow == nullptr)
+            tooltipWindow = std::make_unique<juce::TooltipWindow>(this, 450);
+    }
+    else
+    {
+        tooltipWindow.reset();
+    }
 }
 
 MonolithRiderAudioProcessorEditor::~MonolithRiderAudioProcessorEditor()
@@ -237,6 +266,8 @@ void MonolithRiderAudioProcessorEditor::syncUiFromProcessorState()
     const float maxDb = apvts.getRawParameterValue(state::params::rangeMaxDb)->load();
     const float idleDb = apvts.getRawParameterValue(state::params::idleGainDb)->load();
     riderFader.setRangeLimits(minDb, maxDb, idleDb);
+
+    applyTooltipPreference();
 
     if (drawerOpen)
         advancedDrawer.syncChoiceButtons();
@@ -347,7 +378,7 @@ void MonolithRiderAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawText("CLIP", clipLedBounds.translated(-7.0f, 11.0f).withWidth(22.0f).withHeight(11.0f),
                juce::Justification::centred, false);
 
-    // Bottom-right RIDE / IDLE jewel LEDs
+    // Bottom-right RIDE / PAUSE jewel LEDs
     drawJewelLed(rideLedBounds, ui::colors::EmeraldGlow, rideLedOn, 1.0f);
     g.setColour(rideLedOn ? ui::colors::WarmIvory : ui::colors::WarmIvory.withAlpha(0.55f));
     g.setFont(ui::BrandFonts::instance().uiSemiBold(10.0f));
@@ -356,7 +387,7 @@ void MonolithRiderAudioProcessorEditor::paint(juce::Graphics& g)
 
     drawJewelLed(idleLedBounds, ui::colors::RoyalGold, !rideLedOn, 0.85f);
     g.setColour(!rideLedOn ? ui::colors::RoyalGoldBright : ui::colors::WarmIvory.withAlpha(0.55f));
-    g.drawText("IDLE", idleLedBounds.translated(14.0f, -2.0f).withWidth(38.0f).withHeight(14.0f),
+    g.drawText("PAUSE", idleLedBounds.translated(14.0f, -2.0f).withWidth(46.0f).withHeight(14.0f),
                juce::Justification::centredLeft, false);
 }
 
@@ -389,7 +420,9 @@ void MonolithRiderAudioProcessorEditor::resized()
         auto rightHdr = juce::Rectangle<int>(cx + crestHalf + 8, topY + 6,
                                              b.getRight() - marginX - (cx + crestHalf + 8), headerH - 8);
         advDrawerBtn.setBounds(rightHdr.removeFromRight(46).reduced(1));
-        rightHdr.removeFromRight(8);
+        rightHdr.removeFromRight(4);
+        tooltipToggleBtn.setBounds(rightHdr.removeFromRight(24).reduced(1));
+        rightHdr.removeFromRight(6);
         studioModeBtn.setBounds(rightHdr.removeFromRight(68).reduced(1));
         liveModeBtn.setBounds(rightHdr.removeFromRight(74).reduced(1));
     }

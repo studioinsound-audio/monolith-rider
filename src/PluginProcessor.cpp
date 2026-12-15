@@ -31,7 +31,8 @@ MonolithRiderAudioProcessor::MonolithRiderAudioProcessor()
     pIdleMode = apvts.getRawParameterValue(state::params::idleMode);
     pListenMode = apvts.getRawParameterValue(state::params::listenMode);
 
-    automationBridge.attachParameter(apvts.getParameter(state::params::riderGainDb));
+    automationBridge.attachParameters(apvts.getParameter(state::params::riderGainDb),
+                                      apvts.getParameter(state::params::dawFaderOut));
     abManager.initialiseFrom(apvts);
 
     apvts.addParameterListener(state::params::latencyMode, this);
@@ -261,6 +262,7 @@ void MonolithRiderAudioProcessor::getStateInformation(juce::MemoryBlock& destDat
     auto stateTree = apvts.copyState();
     stateTree.setProperty("schemaVersion", 1, nullptr);
     stateTree.setProperty("programIndex", currentProgramIndex, nullptr);
+    stateTree.setProperty("showTooltips", isTooltipsEnabled(), nullptr);
     std::unique_ptr<juce::XmlElement> xml(stateTree.createXml());
     if (xml != nullptr)
         copyXmlToBinary(*xml, destData);
@@ -290,6 +292,8 @@ void MonolithRiderAudioProcessor::setStateInformation(const void* data, int size
         const int idx = static_cast<int>(restored.getProperty("programIndex"));
         currentProgramIndex = std::clamp(idx, 0, std::max(0, getNumPrograms() - 1));
     }
+    if (restored.hasProperty("showTooltips"))
+        setTooltipsEnabled(static_cast<bool>(restored.getProperty("showTooltips")));
 
     apvts.replaceState(restored);
     abManager.initialiseFrom(apvts);
@@ -342,8 +346,9 @@ void MonolithRiderAudioProcessor::processAutomationTick()
                             : 0;
     const auto mode = static_cast<dsp::AutomationMode>(autoInt);
     const float currentGain = riderGainDbAtomic.load(std::memory_order_relaxed);
+    const float outputTrim = (pOutputDb != nullptr) ? pOutputDb->load(std::memory_order_relaxed) : 0.0f;
     const bool playing = hostTransportPlayingAtomic.load(std::memory_order_relaxed);
-    automationBridge.update(mode, currentGain, playing);
+    automationBridge.update(mode, currentGain, currentGain + outputTrim, playing);
 }
 
 void MonolithRiderAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue)

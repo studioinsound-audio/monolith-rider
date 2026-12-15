@@ -66,7 +66,7 @@ void OscilloscopeDisplay::tickVisuals() noexcept
     if (processor.isAutoLearnActive())
     {
         pulsePhase += 0.14f;
-        autoLearnButton.setButtonText("LISTENING • APPLY");
+        autoLearnButton.setButtonText("APPLY LEARN");
         autoLearnButton.setToggleState(true, juce::dontSendNotification);
         repaint();
     }
@@ -296,27 +296,6 @@ void OscilloscopeDisplay::paint(juce::Graphics& g)
                            juce::Rectangle<float>(scr.getRight() - 175.0f, effY + 1.0f, 160.0f, 13.0f),
                            juce::Justification::centredRight, false);
             }
-        }
-
-        // Top-left live RMS structure readout
-        {
-            const float inRms = processor.getInputRmsDb();
-            const float outRms = processor.getOutputRmsDb();
-            auto fmtDb = [](float db) -> juce::String
-            {
-                return (db <= -90.0f) ? "-inf" : juce::String(db, 1);
-            };
-            juce::String rmsLine = "IN: " + fmtDb(inRms) + " dBFS  |  OUT: " + fmtDb(outRms) + " dBFS";
-            if (scDb > -60.0f)
-                rmsLine += "  |  SC: " + fmtDb(scDb) + " dBFS";
-
-            const auto badge = juce::Rectangle<float>(scr.getX() + 10.0f, scr.getY() + 7.0f,
-                                                      std::max(180.0f, scr.getWidth() - 238.0f), 18.0f);
-            g.setColour(ui::colors::Obsidian.withAlpha(0.68f));
-            g.fillRoundedRectangle(badge, 3.0f);
-            g.setColour(ui::colors::WarmIvory.withAlpha(0.86f));
-            g.setFont(ui::BrandFonts::instance().uiSemiBold(9.5f));
-            g.drawText(rmsLine, badge.reduced(6.0f, 0.0f), juce::Justification::centredLeft, false);
         }
 
         // Live Auto-Learn listening status overlay

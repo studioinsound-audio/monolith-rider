@@ -47,6 +47,10 @@ target_compile_definitions(MonolithRiderCore PUBLIC
     NOMINMAX
 )
 
+target_compile_options(MonolithRiderCore PUBLIC
+    $<$<CXX_COMPILER_ID:MSVC>:/utf-8>
+)
+
 target_link_libraries(MonolithRiderCore PUBLIC
     juce::juce_audio_processors
     juce::juce_dsp

@@ -77,6 +77,34 @@ int main()
         editor->paintEntireComponent(g, true);
     }
 
+    std::cout << "[UI SMOKE TEST] Testing tooltip preference persistence and Editor re-open\n";
+    proc->setTooltipsEnabled(false);
+    juce::MemoryBlock stateBlob;
+    proc->getStateInformation(stateBlob);
+    editor.reset();
+
+    proc->setTooltipsEnabled(true);
+    proc->setStateInformation(stateBlob.getData(), static_cast<int>(stateBlob.getSize()));
+    if (proc->isTooltipsEnabled())
+    {
+        std::cerr << "[FAIL] showTooltips=false was not restored by setStateInformation\n";
+        return 1;
+    }
+
+    editor.reset(proc->createEditor());
+    if (editor == nullptr)
+    {
+        std::cerr << "[FAIL] re-creating Editor failed\n";
+        return 1;
+    }
+    proc->setTooltipsEnabled(true);
+    {
+        juce::Image canvas(juce::Image::ARGB, 1040, 585, true);
+        juce::Graphics g(canvas);
+        editor->setSize(1040, 585);
+        editor->paintEntireComponent(g, true);
+    }
+
     std::cout << "[UI SMOKE TEST] Tearing down Editor and Processor\n";
     editor.reset();
     proc.reset();

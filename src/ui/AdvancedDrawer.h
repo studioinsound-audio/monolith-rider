@@ -4,6 +4,7 @@
 #include "../libs/obelisk_ui/ObeliskLookAndFeel.h"
 #include "../libs/obelisk_ui/ObeliskTheme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <functional>
 
 namespace obelisk::rider
 {
@@ -22,6 +23,8 @@ public:
     void resized() override;
     void syncChoiceButtons();
 
+    std::function<void()> onCloseRequested;
+
 private:
     juce::AudioProcessorValueTreeState& apvts;
 
@@ -39,6 +42,7 @@ private:
     ui::ObeliskPillButton listenOffBtn { "LISTEN OFF", ui::colors::DeepTeal };
     ui::ObeliskPillButton listenDetBtn { "DETECTOR", ui::colors::RoyalGold };
     ui::ObeliskPillButton listenScBtn { "SIDECHAIN", ui::colors::RoyalGold };
+    ui::ObeliskPillButton closeBtn { "X", ui::colors::RoyalGold };
 
     void setChoiceParam(const char* paramId, int idx);
 };

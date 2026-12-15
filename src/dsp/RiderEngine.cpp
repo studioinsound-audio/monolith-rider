@@ -83,9 +83,7 @@ void RiderEngine::process(float* const* mainChannels,
     const float rawMax = sanitizeDb(params.rangeMaxDb, -12.0f, 12.0f);
     const float effectiveMinGain = std::min(rawMin, rawMax);
     const float effectiveMaxGain = std::max(rawMin, rawMax);
-    const float idleGainDb = std::clamp(sanitizeDb(params.idleGainDb, -12.0f, 12.0f),
-                                        effectiveMinGain,
-                                        effectiveMaxGain);
+    const float idleGainDb = sanitizeDb(params.idleGainDb, -12.0f, 12.0f);
 
     vocalDetector.updateUserFilters(params.detectorHpHz, params.detectorLpHz);
     sidechainDetector.updateUserFilters(20.0f, 20000.0f);
@@ -95,6 +93,7 @@ void RiderEngine::process(float* const* mainChannels,
     const float vocalRmsAlpha = timeMsToAlpha(vocalRmsMs, sampleRate);
     const float gainTimeMs = 800.0f * std::pow(90.0f / 800.0f, speed01);              // 800 ms -> 90 ms
     const float gainSmoothAlpha = timeMsToAlpha(gainTimeMs, sampleRate);
+    const float directSmoothAlpha = timeMsToAlpha(12.0f, sampleRate);
     const float maxSlewDbPerSample = (16.0f + speed01 * 32.0f) / static_cast<float>(sampleRate); // 16..48 dB/s
 
     // Sidechain mix detector time constant (slow macro mix energy, 1400 ms -> 150 ms)
@@ -228,6 +227,7 @@ void RiderEngine::process(float* const* mainChannels,
         else if (params.automationMode == AutomationMode::Read)
         {
             desiredGainDb = std::clamp(sanitizeDb(params.readAutomationGainDb, -12.0f, 12.0f), -12.0f, 12.0f);
+            ridingState = (std::abs(desiredGainDb) > 0.05f || std::abs(smoothedGainDb) > 0.05f);
         }
         else if (params.sidechainMode == SidechainMode::Duck && hasSidechain && scAmt01 > 0.001f)
         {
@@ -262,7 +262,7 @@ void RiderEngine::process(float* const* mainChannels,
                     desiredGainDb = std::clamp(lastActiveGainDb, effectiveMinGain, effectiveMaxGain);
                     break;
                 case IdleMode::SoftGate:
-                    desiredGainDb = std::clamp(std::min(idleGainDb, effectiveMinGain), -12.0f, 12.0f);
+                    desiredGainDb = std::clamp(std::min(idleGainDb, std::min(effectiveMinGain, -9.0f)), -12.0f, 12.0f);
                     break;
                 case IdleMode::Return:
                 default:
@@ -271,10 +271,18 @@ void RiderEngine::process(float* const* mainChannels,
             }
         }
 
-        // Smooth fader movement (exponential filter + gentle human slew-rate cap)
-        const float nextExp = gainSmoothAlpha * smoothedGainDb + (1.0f - gainSmoothAlpha) * desiredGainDb;
-        const float delta = std::clamp(nextExp - smoothedGainDb, -maxSlewDbPerSample, maxSlewDbPerSample);
-        smoothedGainDb = std::clamp(smoothedGainDb + delta, -12.0f, 12.0f);
+        // Smooth fader movement (fast zipper-free tracking for Read/Manual; musical fader ballistics otherwise)
+        if (params.automationMode == AutomationMode::Read || params.manualOverrideActive)
+        {
+            smoothedGainDb = std::clamp(directSmoothAlpha * smoothedGainDb + (1.0f - directSmoothAlpha) * desiredGainDb,
+                                        -12.0f, 12.0f);
+        }
+        else
+        {
+            const float nextExp = gainSmoothAlpha * smoothedGainDb + (1.0f - gainSmoothAlpha) * desiredGainDb;
+            const float delta = std::clamp(nextExp - smoothedGainDb, -maxSlewDbPerSample, maxSlewDbPerSample);
+            smoothedGainDb = std::clamp(smoothedGainDb + delta, -12.0f, 12.0f);
+        }
 
         const float totalGainLin = dbToLinear(smoothedGainDb + outputTrimDb);
 
