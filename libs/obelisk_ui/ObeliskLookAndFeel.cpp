@@ -27,163 +27,190 @@ void ObeliskLookAndFeel::drawRotarySlider(juce::Graphics& g,
 {
     const bool lightSurface = static_cast<bool>(slider.getProperties().getWithDefault("lightSurface", true));
     const auto bounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
-                                               static_cast<float>(width), static_cast<float>(height)).reduced(4.0f, 3.5f);
-    const float radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f - 2.0f;
+                                               static_cast<float>(width), static_cast<float>(height)).reduced(2.5f, 2.0f);
+    const float radius = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f - 1.5f;
     if (radius <= 10.0f)
         return;
 
     const auto centre = bounds.getCentre();
     const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
-    // 1. Crisp radial scale ticks around perimeter
-    const int numTicks = 15;
+    // 1. Crisp 11 radial scale ticks outside the machined brass bezel (exact mockup match)
+    constexpr int numTicks = 11;
     for (int i = 0; i < numTicks; ++i)
     {
         const float t = static_cast<float>(i) / static_cast<float>(numTicks - 1);
         const float a = rotaryStartAngle + t * (rotaryEndAngle - rotaryStartAngle);
-        const bool isMajor = (i == 0 || i == numTicks / 2 || i == numTicks - 1);
         const float rOuter = radius;
-        const float rInner = radius - (isMajor ? 4.6f : 3.0f);
+        const float rInner = radius - 4.4f;
         const float sinA = std::sin(a);
         const float cosA = -std::cos(a);
 
-        juce::Colour tickCol;
-        if (t <= sliderPosProportional + 0.001f)
-            tickCol = lightSurface ? colors::DeepTeal : colors::RoyalGoldBright;
-        else
-            tickCol = lightSurface ? colors::Obsidian.withAlpha(isMajor ? 0.72f : 0.42f)
-                                   : colors::WarmIvory.withAlpha(isMajor ? 0.50f : 0.28f);
+        const juce::Colour tickCol = (t <= sliderPosProportional + 0.001f)
+                                         ? (lightSurface ? juce::Colour(0xff1A534F) : colors::RoyalGoldBright)
+                                         : (lightSurface ? colors::Obsidian.withAlpha(0.82f)
+                                                         : colors::WarmIvory.withAlpha(0.45f));
 
         g.setColour(tickCol);
         g.drawLine(centre.x + sinA * rInner, centre.y + cosA * rInner,
                    centre.x + sinA * rOuter, centre.y + cosA * rOuter,
-                   isMajor ? 1.4f : 0.95f);
+                   1.55f);
     }
 
-    const float bodyR = radius - 6.2f;
+    const float bodyR = radius - 7.0f;
     if (bodyR <= 6.0f)
         return;
 
-    // 2. Layered 2D cast drop shadow downward-right onto faceplate
-    const float shadowAlphaMul = lightSurface ? 1.0f : 1.35f;
-    g.setColour(juce::Colours::black.withAlpha(0.07f * shadowAlphaMul));
-    g.fillEllipse(centre.x - bodyR + 4.4f, centre.y - bodyR + 5.8f, bodyR * 2.0f, bodyR * 2.0f);
-    g.setColour(juce::Colours::black.withAlpha(0.15f * shadowAlphaMul));
-    g.fillEllipse(centre.x - bodyR + 2.8f, centre.y - bodyR + 3.9f, bodyR * 2.0f, bodyR * 2.0f);
-    g.setColour(juce::Colours::black.withAlpha(0.27f * shadowAlphaMul));
-    g.fillEllipse(centre.x - bodyR + 1.4f, centre.y - bodyR + 2.1f, bodyR * 2.0f, bodyR * 2.0f);
+    // 2. Soft 3-layer 2D cast drop shadow downward-right onto faceplate
+    const float shadowMul = lightSurface ? 1.0f : 1.35f;
+    g.setColour(juce::Colours::black.withAlpha(0.08f * shadowMul));
+    g.fillEllipse(centre.x - bodyR + 3.6f, centre.y - bodyR + 5.0f, bodyR * 2.0f, bodyR * 2.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.16f * shadowMul));
+    g.fillEllipse(centre.x - bodyR + 2.2f, centre.y - bodyR + 3.2f, bodyR * 2.0f, bodyR * 2.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.28f * shadowMul));
+    g.fillEllipse(centre.x - bodyR + 1.0f, centre.y - bodyR + 1.7f, bodyR * 2.0f, bodyR * 2.0f);
 
-    // 3. Machined 20-flute scalloped perimeter grip (antique brass & dark gunmetal)
-    g.setColour(colors::Gunmetal);
-    g.fillEllipse(centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
-
-    const float lightAng = -2.35f;
-    constexpr int numFlutes = 20;
-    const float stepA = juce::MathConstants<float>::twoPi / static_cast<float>(numFlutes);
-    const float fluteInnerR = bodyR * 0.78f;
-
-    for (int f = 0; f < numFlutes; ++f)
+    // 3. Outer Layer: Smooth Machined Antique Brass Ring (clean beveled perimeter, no spiky outer teeth)
     {
-        const float aMid = angle + static_cast<float>(f) * stepA;
-        const float a0 = aMid - stepA * 0.44f;
-        const float a1 = aMid + stepA * 0.44f;
-        const float lit = 0.5f + 0.5f * std::cos(aMid - lightAng);
+        juce::ColourGradient outerBrass(juce::Colour(0xffF5E29B), centre.x - bodyR, centre.y - bodyR,
+                                        juce::Colour(0xff6B5114), centre.x + bodyR, centre.y + bodyR, false);
+        outerBrass.addColour(0.45, juce::Colour(0xffB59130));
+        g.setGradientFill(outerBrass);
+        g.fillEllipse(centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
 
-        juce::Path flute;
-        flute.startNewSubPath(centre.x + std::sin(a0) * fluteInnerR, centre.y - std::cos(a0) * fluteInnerR);
-        flute.lineTo(centre.x + std::sin(a0) * (bodyR * 0.94f), centre.y - std::cos(a0) * (bodyR * 0.94f));
-        flute.quadraticTo(centre.x + std::sin(aMid) * (bodyR * 1.03f), centre.y - std::cos(aMid) * (bodyR * 1.03f),
-                          centre.x + std::sin(a1) * (bodyR * 0.94f), centre.y - std::cos(a1) * (bodyR * 0.94f));
-        flute.lineTo(centre.x + std::sin(a1) * fluteInnerR, centre.y - std::cos(a1) * fluteInnerR);
-        flute.closeSubPath();
-
-        const juce::Colour col = (lit > 0.55f)
-                                     ? colors::RoyalGold.interpolatedWith(colors::BrassHighlight, (lit - 0.55f) * 2.1f)
-                                     : juce::Colour(0xff2B2418).interpolatedWith(colors::RoyalGold, lit * 1.4f);
-        g.setColour(col);
-        g.fillPath(flute);
+        g.setColour(juce::Colour(0xff523E12).withAlpha(0.88f));
+        g.drawEllipse(centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f, 1.0f);
     }
 
-    // Fine outer metallic rim hairline
-    g.setColour(colors::Obsidian.withAlpha(0.75f));
-    g.drawEllipse(centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f, 0.9f);
+    // 4. Second Layer: Recessed Glossy Obsidian Fluted Collar nested INSIDE the smooth brass ring
+    const float collarR = bodyR * 0.87f;
+    {
+        juce::Graphics::ScopedSaveState clipCollar(g);
+        juce::Path collarClip;
+        collarClip.addEllipse(centre.x - collarR, centre.y - collarR, collarR * 2.0f, collarR * 2.0f);
+        g.reduceClipRegion(collarClip);
 
-    // 4. Stepped dark obsidian / gunmetal chamfer collar
-    const float collarR = bodyR * 0.81f;
-    juce::ColourGradient collarGrad(juce::Colour(0xff34312B), centre.x - collarR, centre.y - collarR,
-                                    colors::ObsidianRecess, centre.x + collarR, centre.y + collarR, false);
-    g.setGradientFill(collarGrad);
-    g.fillEllipse(centre.x - collarR, centre.y - collarR, collarR * 2.0f, collarR * 2.0f);
+        g.setColour(juce::Colour(0xff101010));
+        g.fillEllipse(centre.x - collarR, centre.y - collarR, collarR * 2.0f, collarR * 2.0f);
 
-    g.setColour(colors::BrassHighlight.withAlpha(0.72f));
-    g.drawEllipse(centre.x - collarR, centre.y - collarR, collarR * 2.0f, collarR * 2.0f, 0.85f);
+        // 18 subtle carved internal flutes/scallops rotating smoothly with knob angle
+        constexpr int numFlutes = 18;
+        const float stepA = juce::MathConstants<float>::twoPi / static_cast<float>(numFlutes);
+        const float lightAng = -2.35f;
+        const float fluteInner = bodyR * 0.65f;
 
-    // 5. Lathe-turned spun-brass circular top cap with anisotropic butterfly reflection
-    const float capR = bodyR * 0.65f;
+        for (int f = 0; f < numFlutes; ++f)
+        {
+            const float aMid = angle + static_cast<float>(f) * stepA;
+            const float a0 = aMid - stepA * 0.38f;
+            const float a1 = aMid + stepA * 0.38f;
+            const float lit = 0.5f + 0.5f * std::cos(aMid - lightAng);
+
+            juce::Path scallop;
+            scallop.startNewSubPath(centre.x + std::sin(a0) * fluteInner, centre.y - std::cos(a0) * fluteInner);
+            scallop.lineTo(centre.x + std::sin(a0) * collarR, centre.y - std::cos(a0) * collarR);
+            scallop.lineTo(centre.x + std::sin(a1) * collarR, centre.y - std::cos(a1) * collarR);
+            scallop.lineTo(centre.x + std::sin(a1) * fluteInner, centre.y - std::cos(a1) * fluteInner);
+            scallop.closeSubPath();
+
+            const juce::Colour col = juce::Colour(0xff070707).interpolatedWith(juce::Colour(0xff5A4D34), lit * 0.72f);
+            g.setColour(col);
+            g.fillPath(scallop);
+        }
+
+        // Inner collar shadow ring
+        g.setColour(juce::Colours::black.withAlpha(0.75f));
+        g.drawEllipse(centre.x - collarR, centre.y - collarR, collarR * 2.0f, collarR * 2.0f, 1.4f);
+    }
+
+    // 5. Third Layer: Crisp Bright Brass Inner Bevel Lip framing central cap
+    const float lipR = bodyR * 0.66f;
+    {
+        juce::ColourGradient lipGrad(juce::Colour(0xffF4DF92), centre.x - lipR, centre.y - lipR,
+                                     juce::Colour(0xff765A16), centre.x + lipR, centre.y + lipR, false);
+        g.setGradientFill(lipGrad);
+        g.fillEllipse(centre.x - lipR, centre.y - lipR, lipR * 2.0f, lipR * 2.0f);
+    }
+
+    // 6. Center Cap: Silky Smooth Spun-Brass Cone with 64-wedge butterfly reflection
+    const float capR = bodyR * 0.60f;
     {
         juce::Graphics::ScopedSaveState clipCap(g);
         juce::Path capClip;
         capClip.addEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f);
         g.reduceClipRegion(capClip);
 
-        juce::ColourGradient brassBase(colors::BrassHighlight.brighter(0.05f), centre.x - capR, centre.y - capR,
-                                       colors::RoyalGoldDim.darker(0.18f), centre.x + capR, centre.y + capR, false);
-        brassBase.addColour(0.45, colors::RoyalGold);
-        g.setGradientFill(brassBase);
+        g.setColour(juce::Colour(0xffC5A142));
         g.fillEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f);
 
-        // Conic anisotropic butterfly sheen
-        constexpr int wedges = 24;
+        const float lightAng = -2.35f;
+        constexpr int wedges = 64;
         const float wStep = juce::MathConstants<float>::twoPi / static_cast<float>(wedges);
         for (int w = 0; w < wedges; ++w)
         {
             const float wa0 = static_cast<float>(w) * wStep;
-            const float wa1 = wa0 + wStep;
+            const float wa1 = wa0 + wStep + 0.01f;
             const float waMid = (wa0 + wa1) * 0.5f;
             const float c2 = std::cos(2.0f * (waMid - lightAng));
             const float butterfly = 0.5f + 0.5f * c2;
 
+            const juce::Colour wedgeCol = (butterfly >= 0.5f)
+                ? juce::Colour(0xffB99438).interpolatedWith(juce::Colour(0xffFFF6D1), (butterfly - 0.5f) * 1.95f)
+                : juce::Colour(0xff785816).interpolatedWith(juce::Colour(0xffB99438), butterfly * 2.0f);
+
             juce::Path slice;
             slice.startNewSubPath(centre.x, centre.y);
-            slice.lineTo(centre.x + std::cos(wa0) * (capR * 1.1f), centre.y + std::sin(wa0) * (capR * 1.1f));
-            slice.lineTo(centre.x + std::cos(wa1) * (capR * 1.1f), centre.y + std::sin(wa1) * (capR * 1.1f));
+            slice.lineTo(centre.x + std::cos(wa0) * (capR * 1.15f), centre.y + std::sin(wa0) * (capR * 1.15f));
+            slice.lineTo(centre.x + std::cos(wa1) * (capR * 1.15f), centre.y + std::sin(wa1) * (capR * 1.15f));
             slice.closeSubPath();
 
-            if (butterfly >= 0.5f)
-                g.setColour(juce::Colour(0xffFFF8DE).withAlpha((butterfly - 0.5f) * 0.62f));
-            else
-                g.setColour(juce::Colour(0xff3E2F0F).withAlpha((0.5f - butterfly) * 0.44f));
+            g.setColour(wedgeCol);
             g.fillPath(slice);
         }
 
-        // Fine concentric lathe micro-grooves
-        for (float ratio : { 0.84f, 0.66f, 0.48f, 0.30f })
+        // Delicate concentric lathe micro-rings
+        for (float ratio : { 0.85f, 0.67f, 0.49f, 0.31f })
         {
             const float r = capR * ratio;
-            g.setColour(juce::Colour(0xff423211).withAlpha(0.20f));
-            g.drawEllipse(centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 0.7f);
+            g.setColour(juce::Colour(0xff523C10).withAlpha(0.14f));
+            g.drawEllipse(centre.x - r, centre.y - r, r * 2.0f, r * 2.0f, 0.65f);
         }
     }
 
-    // Crisp rim highlight & bevel around spun-brass cap
-    g.setColour(colors::Obsidian.withAlpha(0.82f));
-    g.drawEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f, 1.1f);
-    g.setColour(colors::BrassHighlight.withAlpha(slider.isMouseOverOrDragging() ? 0.90f : 0.48f));
-    g.drawEllipse(centre.x - capR + 0.9f, centre.y - capR + 0.9f, (capR - 0.9f) * 2.0f, (capR - 0.9f) * 2.0f, 0.85f);
+    // Crisp dark rim & specular bevel around central spun cap
+    g.setColour(juce::Colour(0xff42300C).withAlpha(0.75f));
+    g.drawEllipse(centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f, 0.85f);
+    if (slider.isMouseOverOrDragging())
+    {
+        g.setColour(colors::BrassHighlight.withAlpha(0.75f));
+        g.drawEllipse(centre.x - bodyR + 0.8f, centre.y - bodyR + 0.8f, (bodyR - 0.8f) * 2.0f, (bodyR - 0.8f) * 2.0f, 1.0f);
+    }
 
-    // 6. Crisp milled dark obsidian pointer bar
+    // 7. Sculpted Dark Obsidian Pointer Bar extending cleanly across spun cap AND fluted collar
     const float pSin = std::sin(angle);
     const float pCos = -std::cos(angle);
-    const float p0x = centre.x + pSin * (capR * 0.16f);
-    const float p0y = centre.y + pCos * (capR * 0.16f);
-    const float p1x = centre.x + pSin * (capR * 0.95f);
-    const float p1y = centre.y + pCos * (capR * 0.95f);
+    const float p0x = centre.x + pSin * (bodyR * 0.14f);
+    const float p0y = centre.y + pCos * (bodyR * 0.14f);
+    const float p1x = centre.x + pSin * (bodyR * 0.86f);
+    const float p1y = centre.y + pCos * (bodyR * 0.86f);
 
-    g.setColour(juce::Colour(0xffFFF9E6).withAlpha(0.45f));
-    g.drawLine(p0x + 0.7f, p0y + 0.7f, p1x + 0.7f, p1y + 0.7f, 1.4f);
+    // Brass chamfer side catchlight beside pointer
+    g.setColour(juce::Colour(0xffFFF6D1).withAlpha(0.55f));
+    g.drawLine(p0x + 0.9f, p0y + 0.9f, p1x + 0.9f, p1y + 0.9f, 1.5f);
 
+    juce::Path ptr;
+    ptr.startNewSubPath(p0x, p0y);
+    ptr.lineTo(p1x, p1y);
     g.setColour(colors::Obsidian);
-    g.drawLine(p0x, p0y, p1x, p1y, 2.5f);
+    g.strokePath(ptr, juce::PathStrokeType(2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // Crisp warm-ivory indicator tip notch at the outer collar edge (exact match to mockup!)
+    const float tip0x = centre.x + pSin * (bodyR * 0.72f);
+    const float tip0y = centre.y + pCos * (bodyR * 0.72f);
+    const float tip1x = centre.x + pSin * (bodyR * 0.86f);
+    const float tip1y = centre.y + pCos * (bodyR * 0.86f);
+    g.setColour(colors::WarmIvoryLight.withAlpha(0.92f));
+    g.drawLine(tip0x, tip0y, tip1x, tip1y, 1.25f);
 }
 
 void ObeliskLookAndFeel::drawButtonBackground(juce::Graphics& g,

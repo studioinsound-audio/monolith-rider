@@ -325,22 +325,22 @@ void MonolithRiderAudioProcessorEditor::paint(juce::Graphics& g)
     // Unified mirrored 90-degree stepped Art Deco brass & teal frame
     ui::drawUnifiedArtDecoFrame(g, bounds, kHeaderHeight, kCrestWidth);
 
-    // Top Crest: "MONOLITH RIDER" in crisp Obsidian ink with subtle ivory emboss
+    // Top Crest: "MONOLITH RIDER" in Deep Art Deco Teal (#1A534F) matching InSound audio logo
     const juce::Rectangle<float> topCrestArea(bounds.getCentreX() - kCrestWidth * 0.5f,
                                               bounds.getY() + 10.0f,
                                               kCrestWidth,
                                               kHeaderHeight - 10.0f);
     g.setFont(ui::BrandFonts::instance().uiSemiBold(20.0f));
-    g.setColour(ui::colors::WarmIvoryLight.withAlpha(0.75f));
-    g.drawText("MONOLITH RIDER", topCrestArea.translated(0.0f, 1.0f), juce::Justification::centred, false);
-    g.setColour(ui::colors::Obsidian);
+    g.setColour(ui::colors::WarmIvoryLight.withAlpha(0.70f));
+    g.drawText("MONOLITH RIDER", topCrestArea.translated(0.0f, 0.8f), juce::Justification::centred, false);
+    g.setColour(juce::Colour(0xff1A534F));
     g.drawText("MONOLITH RIDER", topCrestArea, juce::Justification::centred, false);
 
-    // Mirrored Bottom Crest: Embedded vector "InSound audio" logo
+    // Mirrored Bottom Crest: Embedded vector "InSound audio" logo (Deep Art Deco Teal)
     const juce::Rectangle<float> botCrestArea(bounds.getCentreX() - kCrestWidth * 0.5f,
-                                              bounds.getBottom() - kHeaderHeight + 1.0f,
+                                              bounds.getBottom() - kHeaderHeight + 3.0f,
                                               kCrestWidth,
-                                              kHeaderHeight - 11.0f);
+                                              kHeaderHeight - 13.0f);
     ui::drawInSoundBrandLogo(g, botCrestArea, brandLogoDrawable.get());
 
     // Sidechain & Clip & Ride/Pause Jewel LEDs with 2D cast shadow + metallic brass bezel

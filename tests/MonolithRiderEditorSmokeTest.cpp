@@ -3,10 +3,18 @@
 #include "../libs/obelisk_ui/ObeliskTheme.h"
 #include <iostream>
 #include <memory>
+#include <string>
 
-int main()
+int main(int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    juce::String dumpPath;
+    for (int i = 1; i + 1 < argc; ++i)
+    {
+        if (std::string(argv[i]) == "--dump")
+            dumpPath = juce::String(argv[i + 1]);
+    }
 
     std::cout << "[UI SMOKE TEST] Instantiating MonolithRiderAudioProcessor\n";
     auto proc = std::make_unique<obelisk::rider::MonolithRiderAudioProcessor>();
@@ -110,10 +118,28 @@ int main()
     }
     proc->setTooltipsEnabled(true);
     {
-        juce::Image canvas(juce::Image::ARGB, 1040, 585, true);
-        juce::Graphics g(canvas);
+        editor->setVisible(true);
         editor->setSize(1040, 585);
-        editor->paintEntireComponent(g, true);
+        editor->resized();
+        juce::Image canvas(juce::Image::ARGB, 1040, 585, true, juce::SoftwareImageType());
+        juce::Graphics g(canvas);
+        editor->paintEntireComponent(g, false);
+
+        if (dumpPath.isNotEmpty())
+        {
+            juce::File outFile(dumpPath);
+            if (outFile.getParentDirectory().createDirectory())
+            {
+                outFile.deleteFile();
+                juce::FileOutputStream stream(outFile);
+                if (stream.openedOk())
+                {
+                    juce::PNGImageFormat png;
+                    png.writeImageToStream(canvas, stream);
+                    std::cout << "[UI SMOKE TEST] Dumped PNG to " << dumpPath << "\n";
+                }
+            }
+        }
     }
 
     std::cout << "[UI SMOKE TEST] Tearing down Editor and Processor\n";

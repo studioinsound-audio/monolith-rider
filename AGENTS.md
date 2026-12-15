@@ -6,7 +6,7 @@ Always-on workspace rules for all **InSound audio** plugins (**MONOLITH** family
 
 ## 1. Brand & Visual Identity (`libs/obelisk_ui/`)
 
-- **Brand Name:** `InSound audio` — official embedded vector mark (`libs/obelisk_ui/assets/insound_logo.svg`, sourced from `logo.svg` via JUCE `BinaryData`).
+- **Brand Name:** `InSound audio` — official embedded vector mark (`libs/obelisk_ui/assets/insound_logo.svg`, sourced from `logo_1.svg` via JUCE `BinaryData`), colored in harmonized Deep Art Déco Teal (`#1A534F`) alongside `MONOLITH <TYPE>` in the top crest on a continuous `#F5F0E1` aged faceplate.
 - **Plugin Family:** `MONOLITH <TYPE>` (e.g., `MONOLITH RIDER`), always ALL CAPS, centered in the top stepped Art Déco crest, vertically mirrored by the centered `InSound audio` crest at the bottom.
 - **Official 5-Color Palette (Light Aged Vintage Edition):**
   - `#F5F0E1` — Aged Warm Ivory Cream (primary weathered/scratched enamel faceplate, backlit VU dial faces, bright highlights)

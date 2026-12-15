@@ -282,54 +282,7 @@ inline void drawUnifiedArtDecoFrame(juce::Graphics& g,
     const auto brassMain = colors::RoyalGold.darker(0.14f);
     const auto brassDim = colors::AntiqueBrassDark;
 
-    // Subtle recessed aged parchment tint in header & footer bands
-    g.setColour(colors::WarmIvoryAged.withAlpha(0.45f));
-    g.fillRect(x0, y0, x1 - x0, topBarY - y0);
-    g.fillRect(x0, botBarY, x1 - x0, y1 - botBarY);
-
-    // Central stepped crest fills (top & mirrored bottom) with soft cast shadow + bright ivory plate
-    auto buildCrestPath = [&](bool isTop) -> juce::Path
-    {
-        juce::Path p;
-        if (isTop)
-        {
-            p.startNewSubPath(crestLeft - stepOut, y0);
-            p.lineTo(crestRight + stepOut, y0);
-            p.lineTo(crestRight + stepOut, topBarY - 6.0f);
-            p.lineTo(crestRight, topBarY - 6.0f);
-            p.lineTo(crestRight, topBarY + 6.0f);
-            p.lineTo(crestLeft, topBarY + 6.0f);
-            p.lineTo(crestLeft, topBarY - 6.0f);
-            p.lineTo(crestLeft - stepOut, topBarY - 6.0f);
-        }
-        else
-        {
-            p.startNewSubPath(crestLeft - stepOut, y1);
-            p.lineTo(crestRight + stepOut, y1);
-            p.lineTo(crestRight + stepOut, botBarY + 6.0f);
-            p.lineTo(crestRight, botBarY + 6.0f);
-            p.lineTo(crestRight, botBarY - 6.0f);
-            p.lineTo(crestLeft, botBarY - 6.0f);
-            p.lineTo(crestLeft, botBarY + 6.0f);
-            p.lineTo(crestLeft - stepOut, botBarY + 6.0f);
-        }
-        p.closeSubPath();
-        return p;
-    };
-
-    for (bool isTop : { true, false })
-    {
-        auto crestFill = buildCrestPath(isTop);
-        juce::Path shadow(crestFill);
-        shadow.applyTransform(juce::AffineTransform::translation(0.8f, isTop ? 1.8f : -1.2f));
-        g.setColour(juce::Colours::black.withAlpha(0.14f));
-        g.fillPath(shadow);
-
-        g.setColour(colors::WarmIvoryLight);
-        g.fillPath(crestFill);
-    }
-
-    // Outer continuous stepped rectangular border
+    // Outer continuous stepped rectangular border over continuous aged cream faceplate
     juce::Path outerBorder;
     outerBorder.addRoundedRectangle(x0, y0, x1 - x0, y1 - y0, 3.0f);
     g.setColour(brassMain.withAlpha(0.92f));
