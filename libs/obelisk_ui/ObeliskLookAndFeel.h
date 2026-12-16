@@ -33,6 +33,13 @@ public:
 
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     juce::Font getLabelFont(juce::Label&) override;
+    juce::Font getPopupMenuFont() override;
+
+    void setPreferSystemUiFont(bool useSystemFont) noexcept { preferSystemUiFont = useSystemFont; }
+    bool isPreferSystemUiFont() const noexcept { return preferSystemUiFont; }
+
+private:
+    bool preferSystemUiFont = false;
 };
 
 /**

@@ -52,7 +52,14 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     liveModeBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
     studioModeBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
     studioModeBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+
     tooltipToggleBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    tooltipToggleBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    settingsMenuBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    settingsMenuBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+    settingsMenuBtn.getProperties().set("icon", "gear");
+    settingsMenuBtn.setClickingTogglesState(false);
+
     advDrawerBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
 
     // Footer segmented groupings
@@ -116,6 +123,10 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
         processor.setTooltipsEnabled(!processor.isTooltipsEnabled());
         applyTooltipPreference();
     };
+    settingsMenuBtn.onClick = [this]
+    {
+        openSettingsMenu(&settingsMenuBtn);
+    };
     advDrawerBtn.onClick  = [this]
     {
         drawerOpen = !drawerOpen;
@@ -135,7 +146,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     };
 
     for (auto* b : { &prevPresetBtn, &presetNameBtn, &nextPresetBtn, &slotABtn, &slotBBtn,
-                     &autoLearnBtn, &liveModeBtn, &studioModeBtn, &tooltipToggleBtn, &advDrawerBtn })
+                     &autoLearnBtn, &liveModeBtn, &studioModeBtn, &tooltipToggleBtn, &settingsMenuBtn, &advDrawerBtn })
         content.addAndMakeVisible(*b);
 
     content.addAndMakeVisible(inputVu);
@@ -160,29 +171,6 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     for (auto* k : { &targetKnob, &noiseKnob, &speedKnob, &mixKnob, &perceptualKnob, &sidechainKnob, &outputKnob })
         content.addAndMakeVisible(*k);
 
-    targetKnob.setTooltipText("TARGET (dBFS RMS): Nivel alvo da voz. Padrao -18 dBFS = 0 VU na mesa analogica. Ajuste para manter a estrutura de ganho original.");
-    noiseKnob.setTooltipText("ACTIVITY FLOOR (dBFS): Nivel minimo de voz ativa. Abaixo dele o fader entra em Pausa (PAUSE) e nao tenta levantar respiracoes ou silencio.");
-    speedKnob.setTooltipText("SPEED (%): Velocidade da mao no fader. Baixo = fraseado longo e suave; Alto = acompanhamento rapido palavra por palavra.");
-    mixKnob.setTooltipText("MIX (%): Intensidade do movimento automatico do Rider (0% = desligado, 100% = atuacao completa).");
-    perceptualKnob.setTooltipText("EAR WEIGHT (%): Ponderacao auditiva (curva K-weighting compensada a 1 kHz). Foca na presenca percebida pelo ouvido sem alterar o ganho medio.");
-    sidechainKnob.setTooltipText("SIDECHAIN (%): Quanto o volume da Mix/Sidechain controla o Target (Follow) ou atenua o canal (Duck). 0% = usa apenas o Target manual.");
-    outputKnob.setTooltipText("OUTPUT (dB): Trim de ganho final pos-riding.");
-
-    autoLearnBtn.setTooltip("AUTO LEARN: Escuta o audio enquanto a DAW toca, mede os trechos baixos e altos (ate +/-3 dB) e calibra Target e Activity Floor sem alterar a estrutura de ganho.");
-    liveModeBtn.setTooltip("LIVE 0ms: Latencia zero real para palco ou gravacao monitorada.");
-    studioModeBtn.setTooltip("STUDIO: Look-ahead de 10 ms para antecipar frases sem comprimir transientes.");
-    tooltipToggleBtn.setTooltip("AJUDA (?): Liga ou desliga as mensagens de dica ao passar o mouse sobre os botoes e knobs.");
-    advDrawerBtn.setTooltip("ADV: Abre ajustes finos de Range Min/Max, Pausa (Pause Gain/Mode), Filtros do Detector (HP/LP) e Listen.");
-    autoOffBtn.setTooltip("OFF: Motor interno controla o fader sem ler nem gravar automacao na DAW.");
-    autoWriteBtn.setTooltip("WRITE: Grava uma unica curva 'Rider Fader' calibrada a 0 dB = 85%. Serve tanto para o modo READ do plugin quanto para copiar direto para o fader de volume da track no Ableton/DAW sem queda de volume.");
-    autoReadBtn.setTooltip("READ: Desliga o motor automatico e segue fielmente a automacao gravada em 'Rider Fader' na DAW.");
-    dirBothBtn.setTooltip("BOTH: Permite aumentar trechos baixos e abaixar trechos altos.");
-    dirBoostBtn.setTooltip("BOOST: Apenas aumenta trechos baixos (nunca reduz abaixo de 0 dB).");
-    dirCutBtn.setTooltip("CUT: Apenas reduz trechos altos (nunca sobe acima de 0 dB).");
-    scFollowBtn.setTooltip("FOLLOW: O Target da voz acompanha o volume geral do bus Sidechain.");
-    scDuckBtn.setTooltip("DUCK: Atenua o canal principal proporcionalmente quando o Sidechain toca.");
-    riderFader.setTooltip("RIDER FADER: Fader motorizado de mesa analogica. Segure com o mouse para assumir manualmente ou duplo clique no visor dB.");
-
     // Footer actions
     autoOffBtn.onClick   = [this] { setChoiceParameter(state::params::automationMode, 0); };
     autoWriteBtn.onClick = [this] { setChoiceParameter(state::params::automationMode, 1); };
@@ -203,6 +191,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     content.addChildComponent(advancedDrawer);
 
     layoutFixedCanvas();
+    applyLanguage(state::loadGlobalLanguagePreference(), false);
     applyTooltipPreference();
     syncUiFromProcessorState();
 
@@ -256,31 +245,145 @@ void MonolithRiderAudioProcessorEditor::openPresetMenu()
         menu.addItem(i + 1, processor.getProgramName(i), true, i == current);
 
     menu.addSeparator();
-    menu.addItem(1001, "Copy A -> B");
-    menu.addItem(1002, "Undo", processor.getUndoManager().canUndo());
-    menu.addItem(1003, "Redo", processor.getUndoManager().canRedo());
+    menu.addItem(1001, state::getText(state::TextId::MenuCopyAB, activeLanguage));
+    menu.addItem(1002, state::getText(state::TextId::MenuUndo, activeLanguage), processor.getUndoManager().canUndo());
+    menu.addItem(1003, state::getText(state::TextId::MenuRedo, activeLanguage), processor.getUndoManager().canRedo());
 
+    juce::Component::SafePointer<MonolithRiderAudioProcessorEditor> safeThis(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&presetNameBtn),
-                       [this](int chosen)
+                       [safeThis](int chosen)
                        {
-                           if (chosen >= 1 && chosen <= processor.getNumPrograms())
+                           if (safeThis == nullptr)
+                               return;
+
+                           if (chosen >= 1 && chosen <= safeThis->processor.getNumPrograms())
                            {
-                               processor.setCurrentProgram(chosen - 1);
-                               syncUiFromProcessorState();
+                               safeThis->processor.setCurrentProgram(chosen - 1);
+                               safeThis->syncUiFromProcessorState();
                            }
                            else if (chosen == 1001)
                            {
-                               processor.getABManager().copyActiveToOther(apvts);
+                               safeThis->processor.getABManager().copyActiveToOther(safeThis->apvts);
                            }
                            else if (chosen == 1002)
                            {
-                               processor.getUndoManager().undo();
-                               syncUiFromProcessorState();
+                               safeThis->processor.getUndoManager().undo();
+                               safeThis->syncUiFromProcessorState();
                            }
                            else if (chosen == 1003)
                            {
-                               processor.getUndoManager().redo();
-                               syncUiFromProcessorState();
+                               safeThis->processor.getUndoManager().redo();
+                               safeThis->syncUiFromProcessorState();
+                           }
+                       });
+}
+
+state::SystemInfoContext MonolithRiderAudioProcessorEditor::makeSystemInfoContext() const
+{
+    state::SystemInfoContext ctx;
+#ifdef JucePlugin_VersionString
+    ctx.version = JucePlugin_VersionString;
+#else
+    ctx.version = "1.0.0";
+#endif
+    ctx.formatName = juce::AudioProcessor::getWrapperTypeDescription(processor.wrapperType);
+    ctx.sampleRate = processor.getSampleRate();
+    ctx.blockSize = processor.getBlockSize();
+    ctx.language = activeLanguage;
+    return ctx;
+}
+
+void MonolithRiderAudioProcessorEditor::applyLanguage(state::Language lang, bool persistGlobal)
+{
+    using state::TextId;
+    activeLanguage = lang;
+    if (persistGlobal)
+        state::saveGlobalLanguagePreference(lang);
+
+    lookAndFeel.setPreferSystemUiFont(state::isCjkLanguage(lang));
+
+    targetKnob.setTooltipText(state::getText(TextId::TooltipTarget, lang));
+    noiseKnob.setTooltipText(state::getText(TextId::TooltipFloor, lang));
+    speedKnob.setTooltipText(state::getText(TextId::TooltipSpeed, lang));
+    mixKnob.setTooltipText(state::getText(TextId::TooltipMix, lang));
+    perceptualKnob.setTooltipText(state::getText(TextId::TooltipPerceptual, lang));
+    sidechainKnob.setTooltipText(state::getText(TextId::TooltipSidechain, lang));
+    outputKnob.setTooltipText(state::getText(TextId::TooltipOutput, lang));
+
+    autoLearnBtn.setTooltip(state::getText(TextId::TooltipAutoLearn, lang));
+    liveModeBtn.setTooltip(state::getText(TextId::TooltipLiveMode, lang));
+    studioModeBtn.setTooltip(state::getText(TextId::TooltipStudioMode, lang));
+    tooltipToggleBtn.setTooltip(state::getText(TextId::TooltipHelpToggle, lang));
+    settingsMenuBtn.setTooltip(state::getText(TextId::TooltipSettingsMenu, lang));
+    advDrawerBtn.setTooltip(state::getText(TextId::TooltipAdvDrawer, lang));
+    autoOffBtn.setTooltip(state::getText(TextId::TooltipAutoOff, lang));
+    autoWriteBtn.setTooltip(state::getText(TextId::TooltipAutoWrite, lang));
+    autoReadBtn.setTooltip(state::getText(TextId::TooltipAutoRead, lang));
+    dirBothBtn.setTooltip(state::getText(TextId::TooltipDirBoth, lang));
+    dirBoostBtn.setTooltip(state::getText(TextId::TooltipDirBoost, lang));
+    dirCutBtn.setTooltip(state::getText(TextId::TooltipDirCut, lang));
+    scFollowBtn.setTooltip(state::getText(TextId::TooltipScFollow, lang));
+    scDuckBtn.setTooltip(state::getText(TextId::TooltipScDuck, lang));
+    riderFader.setTooltip(state::getText(TextId::TooltipRiderFader, lang));
+
+    oscilloscope.applyLanguage(lang);
+    advancedDrawer.applyLanguage(lang);
+    content.repaint();
+}
+
+void MonolithRiderAudioProcessorEditor::openSettingsMenu(juce::Component* anchor)
+{
+    const auto ctx = makeSystemInfoContext();
+
+    juce::PopupMenu langSubMenu;
+    for (int i = 0; i < state::kLanguageCount; ++i)
+    {
+        const auto lang = static_cast<state::Language>(i);
+        langSubMenu.addItem(2000 + i, state::languageNativeName(lang), true, lang == activeLanguage);
+    }
+
+    juce::PopupMenu menu;
+    menu.addItem(9001, juce::String("MONOLITH RIDER v") + ctx.version + juce::String::fromUTF8(" — InSound audio"), false, false);
+    menu.addSeparator();
+    menu.addItem(1001, state::getText(state::TextId::MenuShowTooltips, activeLanguage), true, processor.isTooltipsEnabled());
+    menu.addSubMenu(state::getText(state::TextId::MenuLanguage, activeLanguage), langSubMenu);
+    menu.addSeparator();
+    menu.addItem(3001, state::getText(state::TextId::MenuReportBug, activeLanguage));
+    menu.addItem(3002, state::getText(state::TextId::MenuCopySystemInfo, activeLanguage));
+    menu.addItem(3003, state::getText(state::TextId::MenuSupportDonate, activeLanguage));
+
+    auto opts = (anchor != nullptr)
+                    ? juce::PopupMenu::Options().withTargetComponent(anchor)
+                    : juce::PopupMenu::Options().withTargetScreenArea(content.localAreaToGlobal(footerLogoBounds.toNearestInt()));
+
+    juce::Component::SafePointer<MonolithRiderAudioProcessorEditor> safeThis(this);
+    menu.showMenuAsync(opts,
+                       [safeThis, ctx](int chosen)
+                       {
+                           if (safeThis == nullptr || chosen == 0)
+                               return;
+
+                           if (chosen == 1001)
+                           {
+                               safeThis->processor.setTooltipsEnabled(!safeThis->processor.isTooltipsEnabled());
+                               safeThis->applyTooltipPreference();
+                           }
+                           else if (chosen >= 2000 && chosen < 2000 + state::kLanguageCount)
+                           {
+                               const auto nextLang = static_cast<state::Language>(chosen - 2000);
+                               safeThis->applyLanguage(nextLang, true);
+                           }
+                           else if (chosen == 3001)
+                           {
+                               state::buildBugReportUrl(ctx).launchInDefaultBrowser();
+                           }
+                           else if (chosen == 3002)
+                           {
+                               juce::SystemClipboard::copyTextToClipboard(state::buildSystemInfoReport(ctx));
+                           }
+                           else if (chosen == 3003)
+                           {
+                               juce::URL(state::kSupportUrl).launchInDefaultBrowser();
                            }
                        });
 }
@@ -394,11 +497,7 @@ void MonolithRiderAudioProcessorEditor::paintCanvas(juce::Graphics& g)
     g.drawLine(0.0f, footerY, bounds.getRight(), footerY, 1.0f);
 
     // Centered embedded vector InSound audio logo
-    const juce::Rectangle<float> botLogoArea(bounds.getCentreX() - 90.0f,
-                                              footerY + 6.0f,
-                                              180.0f,
-                                              kFooterH - 12.0f);
-    ui::drawInSoundBrandLogo(g, botLogoArea, brandLogoDrawable.get());
+    ui::drawInSoundBrandLogo(g, footerLogoBounds, brandLogoDrawable.get());
 
     // 4. Minimalist Flat/Tactile Status LEDs (CLIP, SIDECHAIN, RIDE, PAUSE)
     auto drawStatusLed = [&](juce::Rectangle<float> r, juce::Colour onCol, bool active, float strength = 1.0f)
@@ -464,14 +563,20 @@ void MonolithRiderAudioProcessorEditor::layoutFixedCanvas()
 
         liveModeBtn.setBounds(748, rowY, 72, rowH);
         studioModeBtn.setBounds(820, rowY, 68, rowH);
-        tooltipToggleBtn.setBounds(900, rowY, 26, rowH);
-        advDrawerBtn.setBounds(936, rowY, 50, rowH);
+        tooltipToggleBtn.setBounds(896, rowY, 26, rowH);
+        settingsMenuBtn.setBounds(922, rowY, 28, rowH);
+        advDrawerBtn.setBounds(960, rowY, 56, rowH);
     }
 
     // Footer row (y = 535..585)
     {
         const int footY = kDesignH - static_cast<int>(kFooterH) + 12;
         const int footH = 26;
+
+        footerLogoBounds = juce::Rectangle<float>(static_cast<float>(kDesignW) * 0.5f - 90.0f,
+                                                  static_cast<float>(kDesignH) - kFooterH + 6.0f,
+                                                  180.0f,
+                                                  kFooterH - 12.0f);
 
         autoOffBtn.setBounds(26, footY, 44, footH);
         autoWriteBtn.setBounds(70, footY, 52, footH);
@@ -551,6 +656,10 @@ void MonolithRiderAudioProcessorEditor::mouseDownCanvas(const juce::MouseEvent& 
         processor.clearClipLatch();
         clipLedOn = false;
         content.repaint();
+    }
+    else if (footerLogoBounds.expanded(4.0f).contains(e.position))
+    {
+        openSettingsMenu(nullptr);
     }
 }
 } // namespace obelisk::rider

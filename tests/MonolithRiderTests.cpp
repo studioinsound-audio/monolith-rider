@@ -1,4 +1,5 @@
 #include "../src/PluginProcessor.h"
+#include "../src/state/Localization.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -668,6 +669,68 @@ void testReadModeFastTrackingAndDawFaderCopyScale()
     expect(proc.getRiderGainDb() < -7.5f,
            "Soft Gate mode must attenuate cleanly during silence even with +/-3 dB active Range");
 }
+
+// 15. Multi-Language Localization, Global Preference Round-Trip & Bug Report Builders
+void testLocalizationPreferencesAndBugReportBuilder()
+{
+    std::cout << "[TEST 15] LocalizationPreferencesAndBugReportBuilder\n";
+    using namespace obelisk::state;
+
+    // 1. Every TextId must be populated across all 5 languages
+    for (int l = 0; l < kLanguageCount; ++l)
+    {
+        const auto lang = static_cast<Language>(l);
+        expect(languageNativeName(lang).isNotEmpty(), "Language native name must not be empty");
+        expect(parseLanguageCode(languageCode(lang)) == lang, "Language code must round-trip cleanly");
+
+        for (int t = 0; t < static_cast<int>(TextId::Count); ++t)
+        {
+            const auto txt = getText(static_cast<TextId>(t), lang);
+            expect(txt.isNotEmpty(), "Every localized string must be non-empty across all 5 languages");
+        }
+    }
+
+    // 2. Untrusted/garbage language codes must fall back safely to English
+    expect(parseLanguageCode("") == Language::English, "Empty code falls back to English");
+    expect(parseLanguageCode("klingon-99") == Language::English, "Unknown code falls back to English");
+    expect(parseLanguageCode("PT_BR") == Language::PortugueseBR, "Uppercase/underscore pt_BR parses");
+    expect(isCjkLanguage(Language::ChineseSimplified) && isCjkLanguage(Language::Japanese), "CJK flag true for ZH/JA");
+    expect(!isCjkLanguage(Language::English) && !isCjkLanguage(Language::PortugueseBR) && !isCjkLanguage(Language::Spanish),
+           "CJK flag false for Latin languages");
+
+    // 3. Temp-file preference save/load round-trip + idempotency + corrupt XML tolerance
+    const auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                              .getChildFile("monolith_rider_test_prefs_" + juce::String(juce::Time::getMillisecondCounterHiRes(), 0) + ".settings");
+    tempFile.deleteFile();
+
+    expect(loadLanguagePreferenceFromFile(tempFile) == Language::English, "Missing prefs file defaults to English");
+
+    for (auto testLang : { Language::PortugueseBR, Language::Spanish, Language::ChineseSimplified, Language::Japanese, Language::English })
+    {
+        expect(saveLanguagePreferenceToFile(tempFile, testLang), "Saving language preference to temp file must succeed");
+        expect(saveLanguagePreferenceToFile(tempFile, testLang), "Idempotent double-save must succeed");
+        expect(loadLanguagePreferenceFromFile(tempFile) == testLang, "Loaded language preference must match saved value");
+    }
+
+    expect(tempFile.replaceWithText("<<<CORRUPTED NOT XML>>>"), "Writing corrupt prefs content for fuzz check");
+    expect(loadLanguagePreferenceFromFile(tempFile) == Language::English, "Corrupt prefs file must fall back safely to English");
+    tempFile.deleteFile();
+
+    // 4. System Info & GitHub Bug Report URL builders
+    SystemInfoContext ctx;
+    ctx.version = "1.0.0";
+    ctx.formatName = "VST3";
+    ctx.sampleRate = 48000.0;
+    ctx.blockSize = 256;
+    ctx.language = Language::PortugueseBR;
+
+    const auto report = buildSystemInfoReport(ctx);
+    expect(report.contains("MONOLITH RIDER v1.0.0"), "System info report must include plugin name and version");
+    expect(report.contains("48000 Hz"), "System info report must include sample rate");
+
+    const auto bugUrl = buildBugReportUrl(ctx);
+    expect(bugUrl.toString(true).startsWith(kBugReportBaseUrl), "Bug report URL must target GitHub Issues new page");
+}
 } // namespace
 
 int main()
@@ -688,10 +751,11 @@ int main()
     testAutoLearnGentleThreeDbCapAndUnityTarget();
     testSmoothAutomationCurveAndTransportSafety();
     testReadModeFastTrackingAndDawFaderCopyScale();
+    testLocalizationPreferencesAndBugReportBuilder();
 
     if (gFailures == 0)
     {
-        std::cout << "\nALL 14 INTEGRATION TESTS PASSED.\n";
+        std::cout << "\nALL 15 INTEGRATION TESTS PASSED.\n";
         return 0;
     }
 

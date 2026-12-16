@@ -236,6 +236,57 @@ void ObeliskLookAndFeel::drawButtonText(juce::Graphics& g,
     else if (isOn && (accent == colors::ClipRed || accent == colors::FloorTerracotta || accent == colors::TechPetrol))
         textCol = colors::ButtonIdle;
 
+    if (button.getProperties().getWithDefault("icon", juce::String()).toString() == "gear")
+    {
+        const auto area = button.getLocalBounds().toFloat();
+        const float cx = area.getCentreX();
+        const float cy = area.getCentreY();
+        const float outerR = std::min(area.getWidth(), area.getHeight()) * 0.31f;
+        const float innerR = outerR * 0.68f;
+        const float holeR = outerR * 0.30f;
+
+        juce::Path gear;
+        constexpr int kTeeth = 8;
+        const float step = juce::MathConstants<float>::twoPi / static_cast<float>(kTeeth);
+        for (int i = 0; i < kTeeth; ++i)
+        {
+            const float a0 = static_cast<float>(i) * step - step * 0.24f;
+            const float a1 = a0 + step * 0.14f;
+            const float a2 = a0 + step * 0.34f;
+            const float a3 = a0 + step * 0.48f;
+            const float a4 = static_cast<float>(i + 1) * step - step * 0.24f;
+
+            auto pt = [cx, cy](float r, float a)
+            {
+                return juce::Point<float>(cx + r * std::cos(a), cy + r * std::sin(a));
+            };
+
+            if (i == 0)
+                gear.startNewSubPath(pt(innerR, a0));
+            else
+                gear.lineTo(pt(innerR, a0));
+
+            gear.lineTo(pt(outerR, a1));
+            gear.lineTo(pt(outerR, a2));
+            gear.lineTo(pt(innerR, a3));
+            gear.lineTo(pt(innerR, a4));
+        }
+        gear.closeSubPath();
+
+        g.setColour(textCol);
+        g.fillPath(gear);
+
+        // Clean center bore matching button fill
+        const juce::Colour boreCol = (style == ObeliskPillButton::ButtonStyle::HeaderAmber)
+                                         ? (isOn ? juce::Colour(0xffFCE07D) : juce::Colour(0xffE5A300))
+                                         : (isOn ? accent : colors::ButtonIdle);
+        g.setColour(boreCol);
+        g.fillEllipse(cx - holeR, cy - holeR, holeR * 2.0f, holeR * 2.0f);
+        g.setColour(textCol);
+        g.drawEllipse(cx - holeR, cy - holeR, holeR * 2.0f, holeR * 2.0f, 0.9f);
+        return;
+    }
+
     auto textBounds = button.getLocalBounds().reduced(4, 1);
     g.setColour(textCol);
     g.setFont(getTextButtonFont(button, textBounds.getHeight()));
@@ -252,6 +303,13 @@ juce::Font ObeliskLookAndFeel::getLabelFont(juce::Label& l)
 {
     const float h = std::clamp(static_cast<float>(l.getHeight()) * 0.72f, 10.0f, 14.0f);
     return BrandFonts::instance().labelSemiBold(h);
+}
+
+juce::Font ObeliskLookAndFeel::getPopupMenuFont()
+{
+    if (preferSystemUiFont)
+        return juce::Font(juce::FontOptions(14.0f));
+    return BrandFonts::instance().numericMedium(13.5f);
 }
 
 ObeliskKnob::ObeliskKnob(const juce::String& labelText,

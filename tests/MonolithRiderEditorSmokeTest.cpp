@@ -70,6 +70,26 @@ int main(int argc, char* argv[])
         editor->paintEntireComponent(g, false);
     }
 
+    std::cout << "[UI SMOKE TEST] Exercising all 5 UI languages on live Editor\n";
+    if (auto* riderEditor = dynamic_cast<obelisk::rider::MonolithRiderAudioProcessorEditor*>(editor.get()))
+    {
+        editor->setSize(1040, 585);
+        editor->resized();
+        for (int l = 0; l < obelisk::state::kLanguageCount; ++l)
+        {
+            riderEditor->applyLanguage(static_cast<obelisk::state::Language>(l), false);
+            juce::Image canvas(juce::Image::ARGB, 1040, 585, true, juce::SoftwareImageType());
+            juce::Graphics g(canvas);
+            riderEditor->paintEntireComponent(g, false);
+        }
+        riderEditor->applyLanguage(obelisk::state::Language::English, false);
+    }
+    else
+    {
+        std::cerr << "[FAIL] Editor is not MonolithRiderAudioProcessorEditor\n";
+        return 1;
+    }
+
     std::cout << "[UI SMOKE TEST] Exercising Auto-Learn while Editor is alive\n";
     proc->startAutoLearn();
     {
