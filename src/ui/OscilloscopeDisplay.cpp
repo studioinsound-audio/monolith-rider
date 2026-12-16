@@ -13,22 +13,15 @@ constexpr float kScopeMaxDb = 0.0f;
 OscilloscopeDisplay::OscilloscopeDisplay(MonolithRiderAudioProcessor& proc)
     : processor(proc), apvts(proc.getAPVTS())
 {
-    autoLearnButton.setClickingTogglesState(false);
-    autoLearnButton.onClick = [this]
-    {
-        if (processor.isAutoLearnActive())
-            processor.stopAndApplyAutoLearn();
-        else
-            processor.startAutoLearn();
-        repaint();
-    };
-    addAndMakeVisible(autoLearnButton);
-    autoLearnButton.setTooltip("AUTO LEARN: Escuta o audio enquanto a DAW toca, mede os trechos baixos e altos (ate +/-3 dB) e calibra Target e Activity Floor sem alterar a estrutura de ganho.");
+    outModeButton.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::StandardLight);
+    outModeButton.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    diffModeButton.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::StandardLight);
+    diffModeButton.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
 
     outModeButton.setToggleState(true, juce::dontSendNotification);
     diffModeButton.setToggleState(false, juce::dontSendNotification);
     outModeButton.setTooltip("OUT: Exibe a forma de onda de saida nivelada.");
-    diffModeButton.setTooltip("DIFF: Destaca as curvas de Boost (verde) e Cut (cobre) aplicadas pelo Rider.");
+    diffModeButton.setTooltip("DIFF: Destaca as curvas de Boost e Cut aplicadas pelo Rider.");
 
     outModeButton.onClick = [this]
     {
@@ -66,14 +59,6 @@ void OscilloscopeDisplay::tickVisuals() noexcept
     if (processor.isAutoLearnActive())
     {
         pulsePhase += 0.14f;
-        autoLearnButton.setButtonText("APPLY LEARN");
-        autoLearnButton.setToggleState(true, juce::dontSendNotification);
-        repaint();
-    }
-    else if (autoLearnButton.getToggleState())
-    {
-        autoLearnButton.setButtonText("AUTO LEARN");
-        autoLearnButton.setToggleState(false, juce::dontSendNotification);
         repaint();
     }
     else if (processor.getSidechainDb() > -60.0f)
@@ -84,7 +69,7 @@ void OscilloscopeDisplay::tickVisuals() noexcept
 
 juce::Rectangle<float> OscilloscopeDisplay::getScreenBounds() const noexcept
 {
-    return getLocalBounds().toFloat().reduced(6.0f);
+    return getLocalBounds().toFloat().reduced(23.0f, 10.0f);
 }
 
 float OscilloscopeDisplay::dbToScreenY(float db) const noexcept
@@ -111,49 +96,28 @@ void OscilloscopeDisplay::resized()
 
     diffModeButton.setBounds(rightX - 42, topY, 42, 22);
     outModeButton.setBounds(rightX - 84, topY, 42, 22);
-    autoLearnButton.setBounds(rightX - 216, topY, 124, 22);
 }
 
 void OscilloscopeDisplay::paint(juce::Graphics& g)
 {
-    const auto outer = getLocalBounds().toFloat().reduced(3.5f);
+    const auto outer = getLocalBounds().toFloat().reduced(3.0f, 2.0f);
     const auto scr = getScreenBounds();
 
-    // Multi-layered 2D cast shadow onto light aged cream faceplate
-    for (const auto& pass : { std::pair<float, float>{ 3.8f, 0.10f },
-                              std::pair<float, float>{ 2.4f, 0.18f },
-                              std::pair<float, float>{ 1.2f, 0.28f } })
-    {
-        g.setColour(juce::Colours::black.withAlpha(pass.second));
-        g.fillRoundedRectangle(outer.translated(pass.first * 0.65f, pass.first), 6.0f);
-    }
+    // Outer elevated light module card (#ECEAE4)
+    ui::drawElevatedCard(g, outer, 10.0f, ui::colors::CardElevated);
 
-    // Outer Antique Brass + Deep Teal/Obsidian recessed bezel
-    juce::ColourGradient brassBezel(ui::colors::BrassHighlight, outer.getX(), outer.getY(),
-                                    ui::colors::AntiqueBrassDark, outer.getRight(), outer.getBottom(), false);
-    brassBezel.addColour(0.5, ui::colors::RoyalGold);
-    g.setGradientFill(brassBezel);
-    g.fillRoundedRectangle(outer, 6.0f);
-
-    g.setColour(ui::colors::DeepTealDark);
-    g.fillRoundedRectangle(outer.reduced(2.2f), 5.0f);
-    g.setColour(ui::colors::ObsidianRecess);
-    g.fillRoundedRectangle(scr, 4.0f);
+    // Inner recessed screen (#E7E5DF Cinza Pedra Claro)
+    g.setColour(ui::colors::ModuleSurface);
+    g.fillRoundedRectangle(scr, 5.0f);
 
     {
         juce::Graphics::ScopedSaveState clipState(g);
         juce::Path clipPath;
-        clipPath.addRoundedRectangle(scr, 4.0f);
+        clipPath.addRoundedRectangle(scr, 5.0f);
         g.reduceClipRegion(clipPath);
 
-        // Deep smoky-teal glass tint
-        juce::ColourGradient glassBg(ui::colors::DeepTealDark.withAlpha(0.42f), scr.getCentreX(), scr.getY(),
-                                     ui::colors::ObsidianRecess, scr.getCentreX(), scr.getBottom(), false);
-        g.setGradientFill(glassBg);
-        g.fillRect(scr);
-
-        // Subtle Art Deco gridlines
-        g.setColour(ui::colors::RoyalGold.withAlpha(0.11f));
+        // Subtle gridlines (#D0CDC4)
+        g.setColour(ui::colors::BorderTrack.withAlpha(0.45f));
         for (int gx = 1; gx < 10; ++gx)
         {
             const float x = scr.getX() + (scr.getWidth() * static_cast<float>(gx) / 10.0f);
@@ -174,6 +138,11 @@ void OscilloscopeDisplay::paint(juce::Graphics& g)
         juce::Path waveBot;
         juce::Path boostCurve;
         juce::Path cutCurve;
+
+        const float targetDb = apvts.getRawParameterValue(state::params::targetDb)->load();
+        const float noiseDb = apvts.getRawParameterValue(state::params::noiseFloorDb)->load();
+        const float targetYLine = dbToScreenY(targetDb);
+        const float noiseYLine = dbToScreenY(noiseDb);
 
         for (int i = 0; i < kHistoryLen; ++i)
         {
@@ -196,11 +165,8 @@ void OscilloscopeDisplay::paint(juce::Graphics& g)
                 waveBot.lineTo(x, midY + ampPx);
             }
 
-            const float boostPx = std::max(0.0f, f.gainDb) / 12.0f * (scr.getHeight() * 0.28f);
-            const float cutPx = std::max(0.0f, -f.gainDb) / 12.0f * (scr.getHeight() * 0.28f);
-
-            const float targetYLine = dbToScreenY(apvts.getRawParameterValue(state::params::targetDb)->load());
-            const float noiseYLine = dbToScreenY(apvts.getRawParameterValue(state::params::noiseFloorDb)->load());
+            const float boostPx = std::max(0.0f, f.gainDb) / 12.0f * (scr.getHeight() * 0.25f);
+            const float cutPx = std::max(0.0f, -f.gainDb) / 12.0f * (scr.getHeight() * 0.25f);
 
             if (i == 0)
             {
@@ -214,7 +180,7 @@ void OscilloscopeDisplay::paint(juce::Graphics& g)
             }
         }
 
-        // Fill golden waveform envelope
+        // Warm Solar Amber waveform envelope
         juce::Path waveFill(waveTop);
         for (int i = kHistoryLen - 1; i >= 0; --i)
         {
@@ -228,60 +194,45 @@ void OscilloscopeDisplay::paint(juce::Graphics& g)
         }
         waveFill.closeSubPath();
 
-        g.setColour(ui::colors::RoyalGold.withAlpha(0.32f));
+        g.setColour(ui::colors::BrandAmber.withAlpha(0.55f));
         g.fillPath(waveFill);
-        g.setColour(ui::colors::RoyalGoldBright.withAlpha(0.85f));
-        g.strokePath(waveTop, juce::PathStrokeType(1.1f));
-        g.strokePath(waveBot, juce::PathStrokeType(1.1f));
+        g.setColour(ui::colors::BrandAmberDark.withAlpha(0.85f));
+        g.strokePath(waveTop, juce::PathStrokeType(1.0f));
+        g.strokePath(waveBot, juce::PathStrokeType(1.0f));
 
-        // Center hairline
-        g.setColour(ui::colors::RoyalGold.withAlpha(0.38f));
-        g.drawLine(scr.getX(), midY, scr.getRight(), midY, 0.8f);
+        // Center baseline
+        g.setColour(ui::colors::BrandAmberDark.withAlpha(0.35f));
+        g.drawLine(scr.getX(), midY, scr.getRight(), midY, 0.85f);
 
-        // Boost (Imperial Emerald) & Cut (Copper/Crimson) gain overlay curves
-        g.setColour(ui::colors::EmeraldGlow.withAlpha(showDiffMode ? 0.95f : 0.72f));
-        g.strokePath(boostCurve, juce::PathStrokeType(showDiffMode ? 2.1f : 1.5f));
-        g.setColour(ui::colors::CutCopper.withAlpha(showDiffMode ? 0.95f : 0.72f));
-        g.strokePath(cutCurve, juce::PathStrokeType(showDiffMode ? 2.1f : 1.5f));
+        // Diff mode boost/cut curves
+        if (showDiffMode)
+        {
+            g.setColour(ui::colors::BrandAmberDark.withAlpha(0.95f));
+            g.strokePath(boostCurve, juce::PathStrokeType(2.0f));
+            g.setColour(ui::colors::FloorTerracotta.withAlpha(0.95f));
+            g.strokePath(cutCurve, juce::PathStrokeType(2.0f));
+        }
 
-        // Draggable TARGET & NOISE FLOOR horizontal lines
-        const float targetDb = apvts.getRawParameterValue(state::params::targetDb)->load();
-        const float noiseDb = apvts.getRawParameterValue(state::params::noiseFloorDb)->load();
-        const float targetY = dbToScreenY(targetDb);
-        const float noiseY = dbToScreenY(noiseDb);
-
-        auto drawGuideLine = [&](float y, juce::Colour col, const juce::String& label, float dbVal, bool highlighted)
+        // Horizontal guide lines inside screen
+        auto drawGuideLine = [&](float y, juce::Colour col, const juce::String& label, float dbVal, bool highlighted, bool labelBelow)
         {
             g.setColour(col.withAlpha(highlighted ? 1.0f : 0.82f));
-            g.drawLine(scr.getX() + 12.0f, y, scr.getRight() - 12.0f, y, highlighted ? 2.2f : 1.4f);
+            g.drawLine(scr.getX(), y, scr.getRight(), y, highlighted ? 2.0f : 1.3f);
 
-            // Left & right brass/teal drag triangles
-            juce::Path leftTri;
-            leftTri.addTriangle(scr.getX() + 3.0f, y - 4.5f,
-                                scr.getX() + 11.0f, y,
-                                scr.getX() + 3.0f, y + 4.5f);
-            g.fillPath(leftTri);
-
-            juce::Path rightTri;
-            rightTri.addTriangle(scr.getRight() - 3.0f, y - 4.5f,
-                                 scr.getRight() - 11.0f, y,
-                                 scr.getRight() - 3.0f, y + 4.5f);
-            g.fillPath(rightTri);
-
-            g.setFont(ui::BrandFonts::instance().uiSemiBold(10.0f));
+            g.setFont(ui::BrandFonts::instance().labelSemiBold(10.0f));
             const juce::String text = highlighted
                                           ? (label + "  " + juce::String(dbVal, 1) + " dBFS")
                                           : label;
+            const float labelY = labelBelow ? (y + 2.0f) : (y - 15.0f);
             g.drawText(text,
-                       juce::Rectangle<float>(scr.getX() + 16.0f, y - 15.0f, 175.0f, 14.0f),
+                       juce::Rectangle<float>(scr.getX() + 10.0f, labelY, 185.0f, 14.0f),
                        juce::Justification::centredLeft, false);
         };
 
-        drawGuideLine(targetY, ui::colors::RoyalGoldBright, "TARGET", targetDb,
-                      currentDrag == DragTarget::TargetLine || hoveredLine == DragTarget::TargetLine);
-        drawGuideLine(noiseY, ui::colors::RoyalGoldDim.interpolatedWith(ui::colors::CutCopper, 0.35f),
-                      "ACTIVITY FLOOR", noiseDb,
-                      currentDrag == DragTarget::NoiseFloorLine || hoveredLine == DragTarget::NoiseFloorLine);
+        drawGuideLine(targetYLine, ui::colors::BrandAmberDark, "TARGET", targetDb,
+                      currentDrag == DragTarget::TargetLine || hoveredLine == DragTarget::TargetLine, false);
+        drawGuideLine(noiseYLine, ui::colors::FloorTerracotta, "ACTIVITY FLOOR", noiseDb,
+                      currentDrag == DragTarget::NoiseFloorLine || hoveredLine == DragTarget::NoiseFloorLine, true);
 
         // Live Sidechain Mix Reference & Effective Target lines
         const float scDb = processor.getSidechainDb();
@@ -291,32 +242,32 @@ void OscilloscopeDisplay::paint(juce::Graphics& g)
         {
             const float scY = dbToScreenY(scDb);
             const float dashLengths[2] = { 6.0f, 4.0f };
-            g.setColour(ui::colors::DeepTeal.brighter(0.45f));
-            g.drawDashedLine(juce::Line<float>(scr.getX() + 14.0f, scY, scr.getRight() - 14.0f, scY),
-                             dashLengths, 2, 1.4f);
-            g.setFont(ui::BrandFonts::instance().uiSemiBold(9.5f));
+            g.setColour(ui::colors::TechPetrol.withAlpha(0.65f));
+            g.drawDashedLine(juce::Line<float>(scr.getX() + 8.0f, scY, scr.getRight() - 8.0f, scY),
+                             dashLengths, 2, 1.3f);
+            g.setFont(ui::BrandFonts::instance().labelSemiBold(9.5f));
             g.drawText("MIX SC " + juce::String(scDb, 1) + " dBFS",
-                       juce::Rectangle<float>(scr.getRight() - 165.0f, scY - 14.0f, 150.0f, 13.0f),
+                       juce::Rectangle<float>(scr.getRight() - 160.0f, scY - 14.0f, 150.0f, 13.0f),
                        juce::Justification::centredRight, false);
 
             if (scSens > 0.5f && std::abs(effTargetDb - targetDb) > 0.25f)
             {
                 const float effY = dbToScreenY(effTargetDb);
-                g.setColour(ui::colors::EmeraldGlow.withAlpha(0.85f));
-                g.drawDashedLine(juce::Line<float>(scr.getX() + 14.0f, effY, scr.getRight() - 14.0f, effY),
+                g.setColour(ui::colors::TechPetrol.withAlpha(0.85f));
+                g.drawDashedLine(juce::Line<float>(scr.getX() + 8.0f, effY, scr.getRight() - 8.0f, effY),
                                  dashLengths, 2, 1.3f);
                 g.drawText("EFF TARGET " + juce::String(effTargetDb, 1) + " dB",
-                           juce::Rectangle<float>(scr.getRight() - 175.0f, effY + 1.0f, 160.0f, 13.0f),
+                           juce::Rectangle<float>(scr.getRight() - 170.0f, effY + 1.0f, 160.0f, 13.0f),
                            juce::Justification::centredRight, false);
             }
         }
 
-        // Live Auto-Learn listening status overlay
+        // Live Auto-Learn listening feedback bar (only while active)
         if (processor.isAutoLearnActive())
         {
             const float glowAlpha = 0.55f + 0.35f * std::sin(pulsePhase);
-            g.setColour(ui::colors::RoyalGold.withAlpha(glowAlpha));
-            g.drawRoundedRectangle(scr.reduced(1.5f), 3.0f, 1.5f);
+            g.setColour(ui::colors::BrandAmber.withAlpha(glowAlpha));
+            g.drawRoundedRectangle(scr.reduced(1.0f), 4.0f, 1.8f);
 
             const auto liveMin = processor.getAutoLearnLiveMinDb();
             const auto liveMid = processor.getAutoLearnLiveMidDb();
@@ -327,32 +278,59 @@ void OscilloscopeDisplay::paint(juce::Graphics& g)
 
             const auto bar = juce::Rectangle<float>(scr.getX() + 10.0f, scr.getBottom() - 22.0f,
                                                     scr.getWidth() - 20.0f, 16.0f);
-            g.setColour(ui::colors::Obsidian.withAlpha(0.84f));
-            g.fillRoundedRectangle(bar, 3.0f);
-            g.setColour(ui::colors::RoyalGoldBright);
-            g.setFont(ui::BrandFonts::instance().uiSemiBold(10.0f));
+            g.setColour(ui::colors::TechPetrol.withAlpha(0.92f));
+            g.fillRoundedRectangle(bar, 4.0f);
+            g.setColour(ui::colors::BrandAmberBright);
+            g.setFont(ui::BrandFonts::instance().numericMedium(10.0f));
             g.drawText(status, bar, juce::Justification::centred, false);
         }
-
-        // Subtle diagonal glass highlight
-        juce::Path glass;
-        glass.startNewSubPath(scr.getX(), scr.getY());
-        glass.lineTo(scr.getX() + scr.getWidth() * 0.45f, scr.getY());
-        glass.lineTo(scr.getX() + scr.getWidth() * 0.18f, scr.getBottom());
-        glass.lineTo(scr.getX(), scr.getBottom());
-        glass.closeSubPath();
-
-        juce::ColourGradient sheen(juce::Colours::white.withAlpha(0.08f), scr.getX(), scr.getY(),
-                                   juce::Colours::white.withAlpha(0.0f), scr.getCentreX(), scr.getBottom(), false);
-        g.setGradientFill(sheen);
-        g.fillPath(glass);
     }
+
+    // Screen border
+    g.setColour(ui::colors::BorderTrack);
+    g.drawRoundedRectangle(scr, 5.0f, 1.0f);
+
+    // Clean outline side-margin drag triangles matching mockup_plugin.jpeg
+    const float targetDb = apvts.getRawParameterValue(state::params::targetDb)->load();
+    const float noiseDb = apvts.getRawParameterValue(state::params::noiseFloorDb)->load();
+
+    auto drawMarginTriangles = [&](float y, bool highlighted, juce::Colour activeCol)
+    {
+        const float lx = scr.getX() - 4.0f;
+        const float rx = scr.getRight() + 4.0f;
+
+        juce::Path leftTri;
+        leftTri.addTriangle(lx - 8.5f, y - 4.8f, lx, y, lx - 8.5f, y + 4.8f);
+
+        juce::Path rightTri;
+        rightTri.addTriangle(rx + 8.5f, y - 4.8f, rx, y, rx + 8.5f, y + 4.8f);
+
+        if (highlighted)
+        {
+            g.setColour(activeCol);
+            g.fillPath(leftTri);
+            g.fillPath(rightTri);
+        }
+        else
+        {
+            g.setColour(ui::colors::TextSecondary);
+            g.strokePath(leftTri, juce::PathStrokeType(1.3f));
+            g.strokePath(rightTri, juce::PathStrokeType(1.3f));
+        }
+    };
+
+    drawMarginTriangles(dbToScreenY(targetDb),
+                        currentDrag == DragTarget::TargetLine || hoveredLine == DragTarget::TargetLine,
+                        ui::colors::BrandAmber);
+    drawMarginTriangles(dbToScreenY(noiseDb),
+                        currentDrag == DragTarget::NoiseFloorLine || hoveredLine == DragTarget::NoiseFloorLine,
+                        ui::colors::FloorTerracotta);
 }
 
 void OscilloscopeDisplay::mouseMove(const juce::MouseEvent& e)
 {
-    const auto scr = getScreenBounds();
-    if (!scr.contains(e.position))
+    const auto hitArea = getLocalBounds().toFloat().reduced(4.0f, 8.0f);
+    if (!hitArea.contains(e.position))
     {
         if (hoveredLine != DragTarget::None)
         {

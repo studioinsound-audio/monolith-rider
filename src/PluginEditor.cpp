@@ -7,10 +7,10 @@ namespace obelisk::rider
 {
 namespace
 {
-constexpr int kDefaultW = 1040;
-constexpr int kDefaultH = 585;
-constexpr float kHeaderHeight = 52.0f;
-constexpr float kCrestWidth = 240.0f;
+constexpr int kDesignW = 1040;
+constexpr int kDesignH = 585;
+constexpr float kHeaderH = 74.0f;
+constexpr float kFooterH = 50.0f;
 } // namespace
 
 MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRiderAudioProcessor& proc)
@@ -30,7 +30,44 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     setLookAndFeel(&lookAndFeel);
     brandLogoDrawable = ui::createInSoundLogoDrawable();
 
-    // Header: Presets & A/B
+    addAndMakeVisible(content);
+
+    // Header styling & segmented groupings
+    prevPresetBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    prevPresetBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    presetNameBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    presetNameBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Middle);
+    nextPresetBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    nextPresetBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+
+    slotABtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    slotABtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    slotBBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    slotBBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+
+    autoLearnBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::DarkAutoLearn);
+    autoLearnBtn.setClickingTogglesState(false);
+
+    liveModeBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    liveModeBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    studioModeBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    studioModeBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+    tooltipToggleBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+    advDrawerBtn.setButtonStyle(ui::ObeliskPillButton::ButtonStyle::HeaderAmber);
+
+    // Footer segmented groupings
+    autoOffBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    autoWriteBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Middle);
+    autoReadBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+
+    dirBothBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    dirBoostBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Middle);
+    dirCutBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+
+    scFollowBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    scDuckBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+
+    // Header actions
     prevPresetBtn.onClick = [this]
     {
         const int n = processor.getNumPrograms();
@@ -62,6 +99,16 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
         syncUiFromProcessorState();
     };
 
+    autoLearnBtn.onClick = [this]
+    {
+        if (processor.isAutoLearnActive())
+            processor.stopAndApplyAutoLearn();
+        else
+            processor.startAutoLearn();
+        syncUiFromProcessorState();
+        content.repaint();
+    };
+
     liveModeBtn.onClick   = [this] { setChoiceParameter(state::params::latencyMode, 0); };
     studioModeBtn.onClick = [this] { setChoiceParameter(state::params::latencyMode, 1); };
     tooltipToggleBtn.onClick = [this]
@@ -76,7 +123,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
         advancedDrawer.setVisible(drawerOpen);
         if (drawerOpen)
             advancedDrawer.syncChoiceButtons();
-        repaint();
+        content.repaint();
     };
 
     advancedDrawer.onCloseRequested = [this]
@@ -84,17 +131,17 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
         drawerOpen = false;
         advDrawerBtn.setToggleState(false, juce::dontSendNotification);
         advancedDrawer.setVisible(false);
-        repaint();
+        content.repaint();
     };
 
     for (auto* b : { &prevPresetBtn, &presetNameBtn, &nextPresetBtn, &slotABtn, &slotBBtn,
-                     &liveModeBtn, &studioModeBtn, &tooltipToggleBtn, &advDrawerBtn })
-        addAndMakeVisible(*b);
+                     &autoLearnBtn, &liveModeBtn, &studioModeBtn, &tooltipToggleBtn, &advDrawerBtn })
+        content.addAndMakeVisible(*b);
 
-    addAndMakeVisible(inputVu);
-    addAndMakeVisible(outputVu);
-    addAndMakeVisible(oscilloscope);
-    addAndMakeVisible(riderFader);
+    content.addAndMakeVisible(inputVu);
+    content.addAndMakeVisible(outputVu);
+    content.addAndMakeVisible(oscilloscope);
+    content.addAndMakeVisible(riderFader);
 
     riderFader.onManualTouch = [this](bool touched, float db)
     {
@@ -111,7 +158,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     };
 
     for (auto* k : { &targetKnob, &noiseKnob, &speedKnob, &mixKnob, &perceptualKnob, &sidechainKnob, &outputKnob })
-        addAndMakeVisible(*k);
+        content.addAndMakeVisible(*k);
 
     targetKnob.setTooltipText("TARGET (dBFS RMS): Nivel alvo da voz. Padrao -18 dBFS = 0 VU na mesa analogica. Ajuste para manter a estrutura de ganho original.");
     noiseKnob.setTooltipText("ACTIVITY FLOOR (dBFS): Nivel minimo de voz ativa. Abaixo dele o fader entra em Pausa (PAUSE) e nao tenta levantar respiracoes ou silencio.");
@@ -121,6 +168,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     sidechainKnob.setTooltipText("SIDECHAIN (%): Quanto o volume da Mix/Sidechain controla o Target (Follow) ou atenua o canal (Duck). 0% = usa apenas o Target manual.");
     outputKnob.setTooltipText("OUTPUT (dB): Trim de ganho final pos-riding.");
 
+    autoLearnBtn.setTooltip("AUTO LEARN: Escuta o audio enquanto a DAW toca, mede os trechos baixos e altos (ate +/-3 dB) e calibra Target e Activity Floor sem alterar a estrutura de ganho.");
     liveModeBtn.setTooltip("LIVE 0ms: Latencia zero real para palco ou gravacao monitorada.");
     studioModeBtn.setTooltip("STUDIO: Look-ahead de 10 ms para antecipar frases sem comprimir transientes.");
     tooltipToggleBtn.setTooltip("AJUDA (?): Liga ou desliga as mensagens de dica ao passar o mouse sobre os botoes e knobs.");
@@ -135,7 +183,7 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     scDuckBtn.setTooltip("DUCK: Atenua o canal principal proporcionalmente quando o Sidechain toca.");
     riderFader.setTooltip("RIDER FADER: Fader motorizado de mesa analogica. Segure com o mouse para assumir manualmente ou duplo clique no visor dB.");
 
-    // Footer: Automation, Gain Direction, Sidechain Mode
+    // Footer actions
     autoOffBtn.onClick   = [this] { setChoiceParameter(state::params::automationMode, 0); };
     autoWriteBtn.onClick = [this] { setChoiceParameter(state::params::automationMode, 1); };
     autoReadBtn.onClick  = [this] { setChoiceParameter(state::params::automationMode, 2); };
@@ -150,19 +198,27 @@ MonolithRiderAudioProcessorEditor::MonolithRiderAudioProcessorEditor(MonolithRid
     for (auto* b : { &autoOffBtn, &autoWriteBtn, &autoReadBtn,
                      &dirBothBtn, &dirBoostBtn, &dirCutBtn,
                      &scFollowBtn, &scDuckBtn })
-        addAndMakeVisible(*b);
+        content.addAndMakeVisible(*b);
 
-    addChildComponent(advancedDrawer);
+    content.addChildComponent(advancedDrawer);
+
+    layoutFixedCanvas();
+    applyTooltipPreference();
+    syncUiFromProcessorState();
 
     setResizable(true, true);
     getConstrainer()->setFixedAspectRatio(16.0 / 9.0);
-    setResizeLimits(780, 439, 1820, 1024);
-    setSize(kDefaultW, kDefaultH);
+    setResizeLimits(720, 405, 2080, 1170);
+    setSize(kDesignW, kDesignH);
 
-    applyTooltipPreference();
-
-    syncUiFromProcessorState();
     startTimerHz(60);
+}
+
+MonolithRiderAudioProcessorEditor::~MonolithRiderAudioProcessorEditor()
+{
+    stopTimer();
+    tooltipWindow.reset();
+    setLookAndFeel(nullptr);
 }
 
 void MonolithRiderAudioProcessorEditor::applyTooltipPreference()
@@ -178,13 +234,6 @@ void MonolithRiderAudioProcessorEditor::applyTooltipPreference()
     {
         tooltipWindow.reset();
     }
-}
-
-MonolithRiderAudioProcessorEditor::~MonolithRiderAudioProcessorEditor()
-{
-    stopTimer();
-    tooltipWindow.reset();
-    setLookAndFeel(nullptr);
 }
 
 void MonolithRiderAudioProcessorEditor::setChoiceParameter(const char* paramId, int index)
@@ -243,6 +292,10 @@ void MonolithRiderAudioProcessorEditor::syncUiFromProcessorState()
     const int abSlot = processor.getABManager().getActiveSlot();
     slotABtn.setToggleState(abSlot == 0, juce::dontSendNotification);
     slotBBtn.setToggleState(abSlot == 1, juce::dontSendNotification);
+
+    const bool learnActive = processor.isAutoLearnActive();
+    autoLearnBtn.setToggleState(learnActive, juce::dontSendNotification);
+    autoLearnBtn.setButtonText(learnActive ? "APPLY LEARN" : "AUTO LEARN");
 
     const int latIdx = static_cast<int>(std::round(apvts.getRawParameterValue(state::params::latencyMode)->load()));
     liveModeBtn.setToggleState(latIdx == 0, juce::dontSendNotification);
@@ -308,167 +361,144 @@ void MonolithRiderAudioProcessorEditor::timerCallback()
         rideLedOn = nextRide;
         clipLedOn = nextClip;
         scLedGlow = nextScGlow;
-        repaint();
+        content.repaint();
     }
 }
 
-void MonolithRiderAudioProcessorEditor::paint(juce::Graphics& g)
+void MonolithRiderAudioProcessorEditor::paintCanvas(juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat();
+    const auto bounds = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(kDesignW), static_cast<float>(kDesignH));
 
-    // Light Aged & Scratched Warm Ivory Cream (#F5F0E1) faceplate
-    if (agedFaceplate.isValid())
-        g.drawImageAt(agedFaceplate, 0, 0);
-    else
-        g.fillAll(ui::colors::WarmIvory);
+    // 1. Base Off-White Quente Chassis (#F4F3EF)
+    g.fillAll(ui::colors::ChassisBase);
 
-    // Unified mirrored 90-degree stepped Art Deco brass & teal frame
-    ui::drawUnifiedArtDecoFrame(g, bounds, kHeaderHeight, kCrestWidth);
+    // 2. Top Solar Amber Header Band (#F5B400) + crisp bottom accent divider (#C98A00)
+    const auto headerRect = bounds.withHeight(kHeaderH);
+    g.setColour(ui::colors::BrandAmber);
+    g.fillRect(headerRect);
+    g.setColour(ui::colors::BrandAmberDark.withAlpha(0.75f));
+    g.drawLine(0.0f, kHeaderH - 0.5f, bounds.getRight(), kHeaderH - 0.5f, 1.0f);
 
-    // Top Crest: "MONOLITH RIDER" in Deep Art Deco Teal (#1A534F) matching InSound audio logo
-    const juce::Rectangle<float> topCrestArea(bounds.getCentreX() - kCrestWidth * 0.5f,
-                                              bounds.getY() + 10.0f,
-                                              kCrestWidth,
-                                              kHeaderHeight - 10.0f);
-    g.setFont(ui::BrandFonts::instance().uiSemiBold(20.0f));
-    g.setColour(ui::colors::WarmIvoryLight.withAlpha(0.70f));
-    g.drawText("MONOLITH RIDER", topCrestArea.translated(0.0f, 0.8f), juce::Justification::centred, false);
-    g.setColour(juce::Colour(0xff1A534F));
-    g.drawText("MONOLITH RIDER", topCrestArea, juce::Justification::centred, false);
+    // Header Title: "MONOLITH RIDER" in Urbanist Bold (#1E2024)
+    g.setColour(ui::colors::TextPrimary);
+    g.setFont(ui::BrandFonts::instance().displayBold(21.5f));
+    g.drawText("MONOLITH RIDER",
+               juce::Rectangle<float>(0.0f, 6.0f, bounds.getWidth(), 28.0f),
+               juce::Justification::centred, false);
 
-    // Mirrored Bottom Crest: Embedded vector "InSound audio" logo (Deep Art Deco Teal)
-    const juce::Rectangle<float> botCrestArea(bounds.getCentreX() - kCrestWidth * 0.5f,
-                                              bounds.getBottom() - kHeaderHeight + 3.0f,
-                                              kCrestWidth,
-                                              kHeaderHeight - 13.0f);
-    ui::drawInSoundBrandLogo(g, botCrestArea, brandLogoDrawable.get());
+    // 3. Bottom Footer Band (#ECEAE4) + crisp 1 px #D0CDC4 top divider
+    const float footerY = bounds.getBottom() - kFooterH;
+    g.setColour(ui::colors::CardElevated);
+    g.fillRect(0.0f, footerY, bounds.getWidth(), kFooterH);
+    g.setColour(ui::colors::BorderTrack);
+    g.drawLine(0.0f, footerY, bounds.getRight(), footerY, 1.0f);
 
-    // Sidechain & Clip & Ride/Pause Jewel LEDs with 2D cast shadow + metallic brass bezel
-    auto drawJewelLed = [&](juce::Rectangle<float> r, juce::Colour onCol, bool active, float strength = 1.0f)
+    // Centered embedded vector InSound audio logo
+    const juce::Rectangle<float> botLogoArea(bounds.getCentreX() - 90.0f,
+                                              footerY + 6.0f,
+                                              180.0f,
+                                              kFooterH - 12.0f);
+    ui::drawInSoundBrandLogo(g, botLogoArea, brandLogoDrawable.get());
+
+    // 4. Minimalist Flat/Tactile Status LEDs (CLIP, SIDECHAIN, RIDE, PAUSE)
+    auto drawStatusLed = [&](juce::Rectangle<float> r, juce::Colour onCol, bool active, float strength = 1.0f)
     {
-        g.setColour(juce::Colours::black.withAlpha(0.28f));
-        g.fillEllipse(r.expanded(1.4f).translated(0.7f, 1.1f));
-
-        g.setColour(ui::colors::ObsidianPanel);
-        g.fillEllipse(r.expanded(1.5f));
-        g.setColour(ui::colors::AntiqueBrassDark);
-        g.drawEllipse(r.expanded(1.5f), 1.0f);
-
         if (active && strength > 0.02f)
         {
-            g.setColour(onCol.withAlpha(0.32f * strength));
-            g.fillEllipse(r.expanded(3.8f));
-            g.setColour(onCol.interpolatedWith(ui::colors::WarmIvoryLight, 0.30f * strength));
+            g.setColour(onCol.withAlpha(0.28f * strength));
+            g.fillEllipse(r.expanded(2.5f));
+            g.setColour(onCol);
             g.fillEllipse(r);
+            g.setColour(onCol.darker(0.25f));
+            g.drawEllipse(r, 1.0f);
         }
         else
         {
-            g.setColour(onCol.darker(0.45f).withAlpha(0.45f));
+            g.setColour(ui::colors::ModuleSurface);
             g.fillEllipse(r);
+            g.setColour(ui::colors::TextSecondary.withAlpha(0.75f));
+            g.drawEllipse(r, 1.1f);
         }
     };
 
-    // Sidechain activity LED above Sidechain knob
-    drawJewelLed(scLedBounds, ui::colors::EmeraldGlow, scLedGlow > 0.02f, scLedGlow);
+    // Subtle Sidechain activity dot beside SIDECHAIN knob
+    drawStatusLed(scLedBounds, ui::colors::BrandAmber, scLedGlow > 0.04f, scLedGlow);
 
-    // Output Clip LED + label
-    drawJewelLed(clipLedBounds, ui::colors::AlertCrimson, clipLedOn, 1.0f);
-    g.setColour(clipLedOn ? ui::colors::AlertCrimson : ui::colors::Obsidian.withAlpha(0.78f));
-    g.setFont(ui::BrandFonts::instance().uiSemiBold(8.5f));
-    g.drawText("CLIP", clipLedBounds.translated(-7.0f, 11.0f).withWidth(22.0f).withHeight(11.0f),
+    // CLIP LED + Cinza Ardosia label beside OUTPUT knob
+    drawStatusLed(clipLedBounds, ui::colors::ClipRed, clipLedOn, 1.0f);
+    g.setColour(clipLedOn ? ui::colors::ClipRed : ui::colors::TextSecondary);
+    g.setFont(ui::BrandFonts::instance().labelSemiBold(9.0f));
+    g.drawText("CLIP", clipLedBounds.translated(-7.0f, 11.0f).withWidth(22.0f).withHeight(12.0f),
                juce::Justification::centred, false);
 
-    // Bottom-right RIDE / PAUSE jewel LEDs
-    drawJewelLed(rideLedBounds, ui::colors::EmeraldGlow, rideLedOn, 1.0f);
-    g.setColour(ui::colors::Obsidian.withAlpha(rideLedOn ? 0.95f : 0.65f));
-    g.setFont(ui::BrandFonts::instance().uiSemiBold(10.0f));
-    g.drawText("RIDE", rideLedBounds.translated(14.0f, -2.0f).withWidth(38.0f).withHeight(14.0f),
+    // Footer RIDE & PAUSE status indicators
+    drawStatusLed(rideLedBounds, ui::colors::BrandAmber, rideLedOn, 1.0f);
+    g.setColour(ui::colors::TextPrimary.withAlpha(rideLedOn ? 1.0f : 0.70f));
+    g.setFont(ui::BrandFonts::instance().labelSemiBold(10.5f));
+    g.drawText("RIDE", rideLedBounds.translated(16.0f, -2.0f).withWidth(42.0f).withHeight(15.0f),
                juce::Justification::centredLeft, false);
 
-    drawJewelLed(idleLedBounds, ui::colors::RoyalGold, !rideLedOn, 0.85f);
-    g.setColour(ui::colors::Obsidian.withAlpha(!rideLedOn ? 0.95f : 0.65f));
-    g.drawText("PAUSE", idleLedBounds.translated(14.0f, -2.0f).withWidth(46.0f).withHeight(14.0f),
+    drawStatusLed(idleLedBounds, ui::colors::BrandAmberDark, !rideLedOn, 0.85f);
+    g.setColour(ui::colors::TextPrimary.withAlpha(!rideLedOn ? 1.0f : 0.70f));
+    g.drawText("PAUSE", idleLedBounds.translated(16.0f, -2.0f).withWidth(48.0f).withHeight(15.0f),
                juce::Justification::centredLeft, false);
 }
 
-void MonolithRiderAudioProcessorEditor::resized()
+void MonolithRiderAudioProcessorEditor::layoutFixedCanvas()
 {
-    const auto b = getLocalBounds();
-    if (!agedFaceplate.isValid() || agedFaceplate.getWidth() != b.getWidth() || agedFaceplate.getHeight() != b.getHeight())
-        agedFaceplate = ui::createAgedCreamFaceplate(b.getWidth(), b.getHeight());
-    const int marginX = 24;
-    const int topY = 14;
-    const int headerH = static_cast<int>(kHeaderHeight) - 16;
-    const int crestHalf = static_cast<int>(kCrestWidth * 0.5f) + 20;
-    const int cx = b.getCentreX();
+    content.setBounds(0, 0, kDesignW, kDesignH);
 
-    // Top-left header controls
+    // Header lower row (y = 38..64 inside #F5B400 header)
     {
-        auto leftHdr = juce::Rectangle<int>(marginX, topY + 5, (cx - crestHalf) - marginX - 10, headerH - 6);
-        prevPresetBtn.setBounds(leftHdr.removeFromLeft(24).reduced(1));
-        nextPresetBtn.setBounds(leftHdr.removeFromLeft(160).removeFromRight(24).reduced(1)); // temp layout below
-        // Redo cleanly:
-        leftHdr = juce::Rectangle<int>(marginX, topY + 6, (cx - crestHalf) - marginX - 8, headerH - 8);
-        prevPresetBtn.setBounds(leftHdr.removeFromLeft(24).reduced(1));
-        slotBBtn.setBounds(leftHdr.removeFromRight(26).reduced(1));
-        slotABtn.setBounds(leftHdr.removeFromRight(26).reduced(1));
-        leftHdr.removeFromRight(6);
-        nextPresetBtn.setBounds(leftHdr.removeFromRight(24).reduced(1));
-        presetNameBtn.setBounds(leftHdr.reduced(2, 1));
+        const int rowY = 39;
+        const int rowH = 25;
+
+        prevPresetBtn.setBounds(24, rowY, 24, rowH);
+        presetNameBtn.setBounds(48, rowY, 210, rowH);
+        nextPresetBtn.setBounds(258, rowY, 24, rowH);
+
+        slotABtn.setBounds(294, rowY, 28, rowH);
+        slotBBtn.setBounds(322, rowY, 28, rowH);
+
+        autoLearnBtn.setBounds(kDesignW / 2 - 64, rowY - 1, 128, rowH + 2);
+
+        liveModeBtn.setBounds(748, rowY, 72, rowH);
+        studioModeBtn.setBounds(820, rowY, 68, rowH);
+        tooltipToggleBtn.setBounds(900, rowY, 26, rowH);
+        advDrawerBtn.setBounds(936, rowY, 50, rowH);
     }
 
-    // Top-right header controls
+    // Footer row (y = 535..585)
     {
-        auto rightHdr = juce::Rectangle<int>(cx + crestHalf + 8, topY + 6,
-                                             b.getRight() - marginX - (cx + crestHalf + 8), headerH - 8);
-        advDrawerBtn.setBounds(rightHdr.removeFromRight(46).reduced(1));
-        rightHdr.removeFromRight(4);
-        tooltipToggleBtn.setBounds(rightHdr.removeFromRight(24).reduced(1));
-        rightHdr.removeFromRight(6);
-        studioModeBtn.setBounds(rightHdr.removeFromRight(68).reduced(1));
-        liveModeBtn.setBounds(rightHdr.removeFromRight(74).reduced(1));
+        const int footY = kDesignH - static_cast<int>(kFooterH) + 12;
+        const int footH = 26;
+
+        autoOffBtn.setBounds(26, footY, 44, footH);
+        autoWriteBtn.setBounds(70, footY, 52, footH);
+        autoReadBtn.setBounds(122, footY, 48, footH);
+
+        dirBothBtn.setBounds(186, footY, 48, footH);
+        dirBoostBtn.setBounds(234, footY, 52, footH);
+        dirCutBtn.setBounds(286, footY, 44, footH);
+
+        scFollowBtn.setBounds(696, footY, 64, footH);
+        scDuckBtn.setBounds(760, footY, 52, footH);
+
+        const float ledY = static_cast<float>(footY) + 7.5f;
+        rideLedBounds = juce::Rectangle<float>(842.0f, ledY, 11.0f, 11.0f);
+        idleLedBounds = juce::Rectangle<float>(914.0f, ledY, 11.0f, 11.0f);
     }
 
-    // Bottom footer controls (mirrored symmetry)
-    const int botY = b.getBottom() - static_cast<int>(kHeaderHeight) + 6;
-    const int footH = static_cast<int>(kHeaderHeight) - 22;
-    {
-        auto leftFoot = juce::Rectangle<int>(marginX, botY + 2, (cx - crestHalf) - marginX - 8, footH);
-        autoOffBtn.setBounds(leftFoot.removeFromLeft(44).reduced(1));
-        autoWriteBtn.setBounds(leftFoot.removeFromLeft(52).reduced(1));
-        autoReadBtn.setBounds(leftFoot.removeFromLeft(48).reduced(1));
-        leftFoot.removeFromLeft(12);
-        dirBothBtn.setBounds(leftFoot.removeFromLeft(48).reduced(1));
-        dirBoostBtn.setBounds(leftFoot.removeFromLeft(52).reduced(1));
-        dirCutBtn.setBounds(leftFoot.removeFromLeft(44).reduced(1));
-    }
+    // Main interior body (y = 84..526, left margin 22, right margin 22)
+    auto body = juce::Rectangle<int>(22, static_cast<int>(kHeaderH) + 10, kDesignW - 44,
+                                     kDesignH - static_cast<int>(kHeaderH) - static_cast<int>(kFooterH) - 18);
 
-    {
-        auto rightFoot = juce::Rectangle<int>(cx + crestHalf + 8, botY + 2,
-                                              b.getRight() - marginX - (cx + crestHalf + 8), footH);
-        scFollowBtn.setBounds(rightFoot.removeFromLeft(62).reduced(1));
-        scDuckBtn.setBounds(rightFoot.removeFromLeft(52).reduced(1));
-
-        const float ledY = static_cast<float>(botY + footH / 2) - 3.0f;
-        rideLedBounds = juce::Rectangle<float>(static_cast<float>(rightFoot.getX() + 22), ledY, 10.0f, 10.0f);
-        idleLedBounds = juce::Rectangle<float>(static_cast<float>(rightFoot.getX() + 86), ledY, 10.0f, 10.0f);
-    }
-
-    // Main interior body
-    auto body = b.reduced(22, 0);
-    body.removeFromTop(static_cast<int>(kHeaderHeight) + 8);
-    body.removeFromBottom(static_cast<int>(kHeaderHeight) + 8);
-
-    // Right Hero Fader Column (~21% width)
-    const int faderColW = std::clamp(body.getWidth() / 5, 168, 225);
-    auto faderCol = body.removeFromRight(faderColW);
-    riderFader.setBounds(faderCol);
-
+    // Right Hero Fader Column (218 px wide)
+    riderFader.setBounds(body.removeFromRight(218));
     body.removeFromRight(12);
 
-    // Lower 7-knob bank on left side (Top title + machined metallic knob + bottom dark readout)
-    const int knobRowH = std::clamp(body.getHeight() / 4 + 10, 96, 118);
-    auto knobRow = body.removeFromBottom(knobRowH);
+    // Lower 7-knob bank on left side (106 px tall)
+    auto knobRow = body.removeFromBottom(106);
     const int kw = knobRow.getWidth() / 7;
     targetKnob.setBounds(knobRow.removeFromLeft(kw));
     noiseKnob.setBounds(knobRow.removeFromLeft(kw));
@@ -478,39 +508,49 @@ void MonolithRiderAudioProcessorEditor::resized()
     sidechainKnob.setBounds(knobRow.removeFromLeft(kw));
     outputKnob.setBounds(knobRow);
 
-    scLedBounds = juce::Rectangle<float>(static_cast<float>(sidechainKnob.getRight() - 16),
-                                         static_cast<float>(sidechainKnob.getY() + 18), 7.5f, 7.5f);
-    clipLedBounds = juce::Rectangle<float>(static_cast<float>(outputKnob.getRight() - 16),
-                                           static_cast<float>(outputKnob.getY() + 18), 8.0f, 8.0f);
+    scLedBounds = juce::Rectangle<float>(static_cast<float>(sidechainKnob.getRight() - 10),
+                                         static_cast<float>(sidechainKnob.getY() + 24), 7.5f, 7.5f);
+    clipLedBounds = juce::Rectangle<float>(static_cast<float>(outputKnob.getRight() - 10),
+                                           static_cast<float>(outputKnob.getY() + 24), 8.5f, 8.5f);
 
-    body.removeFromBottom(8);
+    body.removeFromBottom(10);
 
-    // Top Twin VUs (~48% of remaining left area) + Oscilloscope (~52%)
-    auto vuRow = body.removeFromTop(static_cast<int>(body.getHeight() * 0.48f));
+    // Top Twin VUs (162 px tall) + Oscilloscope (remaining ~154 px)
+    auto vuRow = body.removeFromTop(162);
     const int vuGap = 12;
     const int vuW = (vuRow.getWidth() - vuGap) / 2;
     inputVu.setBounds(vuRow.removeFromLeft(vuW));
     vuRow.removeFromLeft(vuGap);
     outputVu.setBounds(vuRow);
 
-    body.removeFromTop(8);
+    body.removeFromTop(10);
     oscilloscope.setBounds(body);
 
-    // Advanced drawer overlay cleanly centered over the oscilloscope/VU junction
-    const int drawerW = std::min(680, body.getWidth());
-    const int drawerH = 190;
-    advancedDrawer.setBounds(body.getX() + (body.getWidth() - drawerW) / 2,
-                             static_cast<int>(kHeaderHeight) + 14,
+    // Advanced drawer overlay centered neatly inside body
+    const int drawerW = 680;
+    const int drawerH = 198;
+    advancedDrawer.setBounds(22 + (766 - drawerW) / 2,
+                             static_cast<int>(kHeaderH) + 18,
                              drawerW, drawerH);
 }
 
-void MonolithRiderAudioProcessorEditor::mouseDown(const juce::MouseEvent& e)
+void MonolithRiderAudioProcessorEditor::resized()
 {
-    if (clipLedBounds.expanded(8.0f).contains(e.position))
+    if (getWidth() <= 0)
+        return;
+
+    content.setBounds(0, 0, kDesignW, kDesignH);
+    const float scale = static_cast<float>(getWidth()) / static_cast<float>(kDesignW);
+    content.setTransform(juce::AffineTransform::scale(scale));
+}
+
+void MonolithRiderAudioProcessorEditor::mouseDownCanvas(const juce::MouseEvent& e)
+{
+    if (clipLedBounds.expanded(10.0f).contains(e.position))
     {
         processor.clearClipLatch();
         clipLedOn = false;
-        repaint();
+        content.repaint();
     }
 }
 } // namespace obelisk::rider

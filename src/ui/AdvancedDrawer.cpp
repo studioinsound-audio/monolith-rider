@@ -14,7 +14,7 @@ AdvancedDrawer::AdvancedDrawer(MonolithRiderAudioProcessor& proc)
 {
     for (auto* k : { &rangeMaxKnob, &rangeMinKnob, &idleGainKnob, &detectorHpKnob, &detectorLpKnob, &scSpeedKnob })
     {
-        k->setLightSurface(false);
+        k->setLightSurface(true);
         addAndMakeVisible(*k);
     }
 
@@ -46,6 +46,21 @@ AdvancedDrawer::AdvancedDrawer(MonolithRiderAudioProcessor& proc)
     listenDetBtn.setTooltip("DETECTOR (SOLO): Ouve exatamente o sinal filtrado (HP/LP + Ear Weight) que o detector esta analisando. Use apenas para ajuste.");
     listenScBtn.setTooltip("SIDECHAIN (SOLO): Ouve o sinal externo que esta entrando no bus de Sidechain. Use apenas para conferencia.");
     closeBtn.setTooltip("Fechar o painel avancado (ADV).");
+
+    idleReturnBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    idleHoldBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Middle);
+    idleGateBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+
+    listenOffBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Left);
+    listenDetBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Middle);
+    listenScBtn.setSegmentEdge(ui::ObeliskPillButton::SegmentEdge::Right);
+
+    idleReturnBtn.setActiveAccent(ui::colors::BrandAmber);
+    idleHoldBtn.setActiveAccent(ui::colors::BrandAmber);
+    idleGateBtn.setActiveAccent(ui::colors::FloorTerracotta);
+    listenOffBtn.setActiveAccent(ui::colors::BrandAmber);
+    listenDetBtn.setActiveAccent(ui::colors::TechPetrol);
+    listenScBtn.setActiveAccent(ui::colors::TechPetrol);
 
     for (auto* b : { &idleReturnBtn, &idleHoldBtn, &idleGateBtn, &listenOffBtn, &listenDetBtn, &listenScBtn, &closeBtn })
         addAndMakeVisible(*b);
@@ -81,23 +96,21 @@ void AdvancedDrawer::syncChoiceButtons()
 
 void AdvancedDrawer::paint(juce::Graphics& g)
 {
-    const auto b = getLocalBounds().toFloat().reduced(2.0f);
-    g.setColour(ui::colors::Obsidian.withAlpha(0.95f));
-    g.fillRoundedRectangle(b, 6.0f);
+    const auto b = getLocalBounds().toFloat().reduced(4.0f);
+    ui::drawElevatedCard(g, b, 10.0f, ui::colors::ChassisBase);
 
-    g.setColour(ui::colors::RoyalGold.withAlpha(0.88f));
-    g.drawRoundedRectangle(b, 6.0f, 1.5f);
-    g.setColour(ui::colors::DeepTeal.withAlpha(0.75f));
-    g.drawRoundedRectangle(b.reduced(3.5f), 4.0f, 1.0f);
+    // Solar Amber top accent bar
+    g.setColour(ui::colors::BrandAmber);
+    g.fillRoundedRectangle(b.getX(), b.getY(), b.getWidth(), 4.5f, 3.0f);
 
-    g.setColour(ui::colors::RoyalGold);
-    g.setFont(ui::BrandFonts::instance().uiSemiBold(11.5f));
+    g.setColour(ui::colors::TextPrimary);
+    g.setFont(ui::BrandFonts::instance().displayBold(13.0f));
     g.drawText("CONTROLES AVANCADOS DO DETECTOR E PAUSA",
-               juce::Rectangle<float>(b.getX() + 14.0f, b.getY() + 8.0f, b.getWidth() - 54.0f, 18.0f),
+               juce::Rectangle<float>(b.getX() + 14.0f, b.getY() + 10.0f, b.getWidth() - 54.0f, 18.0f),
                juce::Justification::centredLeft, false);
 
-    g.setColour(ui::colors::WarmIvory.withAlpha(0.70f));
-    g.setFont(ui::BrandFonts::instance().uiSemiBold(9.5f));
+    g.setColour(ui::colors::TextSecondary);
+    g.setFont(ui::BrandFonts::instance().labelSemiBold(9.5f));
     g.drawText("EM PAUSA (SEM VOZ)",
                juce::Rectangle<float>(b.getX() + 14.0f, b.getBottom() - 62.0f, 220.0f, 14.0f),
                juce::Justification::centredLeft, false);
@@ -108,10 +121,10 @@ void AdvancedDrawer::paint(juce::Graphics& g)
 
 void AdvancedDrawer::resized()
 {
-    closeBtn.setBounds(getWidth() - 36, 9, 24, 18);
+    closeBtn.setBounds(getWidth() - 38, 12, 24, 20);
 
-    auto area = getLocalBounds().reduced(14, 10);
-    area.removeFromTop(22);
+    auto area = getLocalBounds().reduced(16, 12);
+    area.removeFromTop(24);
 
     auto bottomArea = area.removeFromBottom(48);
     auto knobRow = area.reduced(0, 4);
@@ -127,14 +140,14 @@ void AdvancedDrawer::resized()
     bottomArea.removeFromTop(16);
     auto leftBtns = bottomArea.removeFromLeft(bottomArea.getWidth() / 2 - 8);
     const int lw = leftBtns.getWidth() / 3;
-    idleReturnBtn.setBounds(leftBtns.removeFromLeft(lw).reduced(2));
-    idleHoldBtn.setBounds(leftBtns.removeFromLeft(lw).reduced(2));
-    idleGateBtn.setBounds(leftBtns.reduced(2));
+    idleReturnBtn.setBounds(leftBtns.removeFromLeft(lw));
+    idleHoldBtn.setBounds(leftBtns.removeFromLeft(lw));
+    idleGateBtn.setBounds(leftBtns);
 
     bottomArea.removeFromLeft(16);
     const int rw = bottomArea.getWidth() / 3;
-    listenOffBtn.setBounds(bottomArea.removeFromLeft(rw).reduced(2));
-    listenDetBtn.setBounds(bottomArea.removeFromLeft(rw).reduced(2));
-    listenScBtn.setBounds(bottomArea.reduced(2));
+    listenOffBtn.setBounds(bottomArea.removeFromLeft(rw));
+    listenDetBtn.setBounds(bottomArea.removeFromLeft(rw));
+    listenScBtn.setBounds(bottomArea);
 }
 } // namespace obelisk::rider

@@ -3,6 +3,8 @@
 #include "ObeliskTheme.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <functional>
+#include <memory>
 
 namespace obelisk::ui
 {
@@ -34,7 +36,7 @@ public:
 };
 
 /**
- * Precision rotary knob with concentric vinyl-groove hardware look,
+ * Minimalist rotary knob with Solar Amber progress arc, soft tactile matte body,
  * Shift+drag fine adjustment, Ctrl+click reset, and double-click exact numeric entry.
  */
 class ObeliskKnob : public juce::Component
@@ -110,16 +112,39 @@ private:
     bool lightSurface = true;
 };
 
-/** Styled hardware pushbutton with customizable active accent color (Teal, Gold, Emerald, Crimson). */
+/** Styled minimalist hardware pushbutton with segmented edge & theme variant support. */
 class ObeliskPillButton : public juce::TextButton
 {
 public:
-    explicit ObeliskPillButton(const juce::String& text, juce::Colour activeAccent = colors::DeepTeal);
+    enum class ButtonStyle
+    {
+        StandardLight,
+        HeaderAmber,
+        DarkAutoLearn
+    };
+
+    enum class SegmentEdge
+    {
+        Standalone,
+        Left,
+        Middle,
+        Right
+    };
+
+    explicit ObeliskPillButton(const juce::String& text, juce::Colour activeAccent = colors::BrandAmber);
 
     void setActiveAccent(juce::Colour c);
     juce::Colour getActiveAccent() const noexcept { return accent; }
 
+    void setButtonStyle(ButtonStyle s);
+    ButtonStyle getButtonStyle() const noexcept { return buttonStyle; }
+
+    void setSegmentEdge(SegmentEdge e);
+    SegmentEdge getSegmentEdge() const noexcept { return segmentEdge; }
+
 private:
     juce::Colour accent;
+    ButtonStyle buttonStyle = ButtonStyle::StandardLight;
+    SegmentEdge segmentEdge = SegmentEdge::Standalone;
 };
 } // namespace obelisk::ui

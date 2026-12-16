@@ -9,9 +9,9 @@
 namespace obelisk::rider
 {
 /**
- * Recessed Art Deco oscilloscope display with scrolling waveform, emerald/copper
- * gain curves, OUT | DIFF toggle, continuous AUTO LEARN calibration button + live
- * MIN/MID/MAX feedback, and directly draggable TARGET / NOISE FLOOR guide lines.
+ * Minimalist light recessed oscilloscope display with scrolling amber waveform,
+ * OUT | DIFF segmented toggle, external side-margin drag triangles, and directly
+ * draggable TARGET (#F5B400) / ACTIVITY FLOOR (#D96B43) guide lines.
  */
 class OscilloscopeDisplay : public juce::Component
 {
@@ -44,9 +44,8 @@ private:
     MonolithRiderAudioProcessor& processor;
     juce::AudioProcessorValueTreeState& apvts;
 
-    ui::ObeliskPillButton autoLearnButton { "AUTO LEARN", ui::colors::RoyalGold };
-    ui::ObeliskPillButton outModeButton { "OUT", ui::colors::DeepTeal };
-    ui::ObeliskPillButton diffModeButton { "DIFF", ui::colors::DeepTeal };
+    ui::ObeliskPillButton outModeButton { "OUT", ui::colors::BrandAmber };
+    ui::ObeliskPillButton diffModeButton { "DIFF", ui::colors::BrandAmber };
 
     bool showDiffMode = false;
     float pulsePhase = 0.0f;
@@ -57,7 +56,7 @@ private:
 
     DragTarget currentDrag = DragTarget::None;
     DragTarget hoveredLine = DragTarget::None;
-    float dragStartDb = -21.0f;
+    float dragStartDb = -18.0f;
     float dragStartY = 0.0f;
 };
 } // namespace obelisk::rider

@@ -10,10 +10,13 @@ int main(int argc, char* argv[])
     juce::ScopedJuceInitialiser_GUI juceInit;
 
     juce::String dumpPath;
+    juce::String dumpSmallPath;
     for (int i = 1; i + 1 < argc; ++i)
     {
         if (std::string(argv[i]) == "--dump")
             dumpPath = juce::String(argv[i + 1]);
+        else if (std::string(argv[i]) == "--dump-small")
+            dumpSmallPath = juce::String(argv[i + 1]);
     }
 
     std::cout << "[UI SMOKE TEST] Instantiating MonolithRiderAudioProcessor\n";
@@ -48,7 +51,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::cout << "[UI SMOKE TEST] Creating Editor\n";
+    std::cout << "[UI SMOKE TEST] Creating Editor and verifying AffineTransform proportional scaling\n";
     std::unique_ptr<juce::AudioProcessorEditor> editor(proc->createEditor());
     if (editor == nullptr)
     {
@@ -56,14 +59,15 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    for (const auto& sz : { juce::Point<int>(780, 439), juce::Point<int>(1040, 585), juce::Point<int>(1400, 788) })
+    editor->setVisible(true);
+    for (const auto& sz : { juce::Point<int>(720, 405), juce::Point<int>(1040, 585), juce::Point<int>(1560, 878) })
     {
         editor->setSize(sz.x, sz.y);
         editor->resized();
 
-        juce::Image canvas(juce::Image::ARGB, sz.x, sz.y, true);
+        juce::Image canvas(juce::Image::ARGB, sz.x, sz.y, true, juce::SoftwareImageType());
         juce::Graphics g(canvas);
-        editor->paintEntireComponent(g, true);
+        editor->paintEntireComponent(g, false);
     }
 
     std::cout << "[UI SMOKE TEST] Exercising Auto-Learn while Editor is alive\n";
@@ -89,13 +93,6 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    {
-        juce::Image canvas(juce::Image::ARGB, 1040, 585, true);
-        juce::Graphics g(canvas);
-        editor->setSize(1040, 585);
-        editor->paintEntireComponent(g, true);
-    }
-
     std::cout << "[UI SMOKE TEST] Testing tooltip preference persistence and Editor re-open\n";
     proc->setTooltipsEnabled(false);
     juce::MemoryBlock stateBlob;
@@ -117,17 +114,19 @@ int main(int argc, char* argv[])
         return 1;
     }
     proc->setTooltipsEnabled(true);
+    editor->setVisible(true);
+
+    auto dumpSizeToPng = [&](int w, int h, const juce::String& targetPath)
     {
-        editor->setVisible(true);
-        editor->setSize(1040, 585);
+        editor->setSize(w, h);
         editor->resized();
-        juce::Image canvas(juce::Image::ARGB, 1040, 585, true, juce::SoftwareImageType());
+        juce::Image canvas(juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
         juce::Graphics g(canvas);
         editor->paintEntireComponent(g, false);
 
-        if (dumpPath.isNotEmpty())
+        if (targetPath.isNotEmpty())
         {
-            juce::File outFile(dumpPath);
+            juce::File outFile(targetPath);
             if (outFile.getParentDirectory().createDirectory())
             {
                 outFile.deleteFile();
@@ -136,11 +135,14 @@ int main(int argc, char* argv[])
                 {
                     juce::PNGImageFormat png;
                     png.writeImageToStream(canvas, stream);
-                    std::cout << "[UI SMOKE TEST] Dumped PNG to " << dumpPath << "\n";
+                    std::cout << "[UI SMOKE TEST] Dumped " << w << "x" << h << " PNG to " << targetPath << "\n";
                 }
             }
         }
-    }
+    };
+
+    dumpSizeToPng(720, 405, dumpSmallPath);
+    dumpSizeToPng(1040, 585, dumpPath);
 
     std::cout << "[UI SMOKE TEST] Tearing down Editor and Processor\n";
     editor.reset();

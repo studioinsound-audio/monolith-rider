@@ -8,6 +8,7 @@
 #include "ui/AdvancedDrawer.h"
 #include "ui/OscilloscopeDisplay.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace obelisk::rider
 {
@@ -18,11 +19,24 @@ public:
     explicit MonolithRiderAudioProcessorEditor(MonolithRiderAudioProcessor& processor);
     ~MonolithRiderAudioProcessorEditor() override;
 
-    void paint(juce::Graphics& g) override;
     void resized() override;
-    void mouseDown(const juce::MouseEvent& e) override;
 
 private:
+    class ContentCanvas : public juce::Component
+    {
+    public:
+        explicit ContentCanvas(MonolithRiderAudioProcessorEditor& o) : owner(o) {}
+        void paint(juce::Graphics& g) override { owner.paintCanvas(g); }
+        void mouseDown(const juce::MouseEvent& e) override { owner.mouseDownCanvas(e); }
+
+    private:
+        MonolithRiderAudioProcessorEditor& owner;
+    };
+
+    void paintCanvas(juce::Graphics& g);
+    void mouseDownCanvas(const juce::MouseEvent& e);
+    void layoutFixedCanvas();
+
     void timerCallback() override;
     void syncUiFromProcessorState();
     void setChoiceParameter(const char* paramId, int index);
@@ -33,22 +47,26 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
 
     ui::ObeliskLookAndFeel lookAndFeel;
-    juce::Image agedFaceplate;
     std::unique_ptr<juce::Drawable> brandLogoDrawable;
 
-    // Top Header Controls
-    ui::ObeliskPillButton prevPresetBtn { "<", ui::colors::DeepTeal };
-    ui::ObeliskPillButton presetNameBtn { "LEAD VOCAL - STUDIO", ui::colors::DeepTeal };
-    ui::ObeliskPillButton nextPresetBtn { ">", ui::colors::DeepTeal };
-    ui::ObeliskPillButton slotABtn { "A", ui::colors::DeepTeal };
-    ui::ObeliskPillButton slotBBtn { "B", ui::colors::DeepTeal };
+    // Fixed 1040x585 virtual canvas scaled proportionally via AffineTransform
+    ContentCanvas content { *this };
 
-    ui::ObeliskPillButton liveModeBtn { "LIVE 0ms", ui::colors::DeepTeal };
-    ui::ObeliskPillButton studioModeBtn { "STUDIO", ui::colors::DeepTeal };
-    ui::ObeliskPillButton tooltipToggleBtn { "?", ui::colors::DeepTeal };
-    ui::ObeliskPillButton advDrawerBtn { "ADV", ui::colors::RoyalGold };
+    // Top Header Controls (inside #F5B400 Amber Solar bar)
+    ui::ObeliskPillButton prevPresetBtn { "<", ui::colors::BrandAmberBright };
+    ui::ObeliskPillButton presetNameBtn { "LEAD VOCAL - STUDIO", ui::colors::BrandAmberBright };
+    ui::ObeliskPillButton nextPresetBtn { ">", ui::colors::BrandAmberBright };
+    ui::ObeliskPillButton slotABtn { "A", ui::colors::BrandAmberBright };
+    ui::ObeliskPillButton slotBBtn { "B", ui::colors::BrandAmberBright };
 
-    // Twin Arched VUs & Oscilloscope
+    ui::ObeliskPillButton autoLearnBtn { "AUTO LEARN", ui::colors::BrandAmber };
+
+    ui::ObeliskPillButton liveModeBtn { "LIVE 0ms", ui::colors::BrandAmberBright };
+    ui::ObeliskPillButton studioModeBtn { "STUDIO", ui::colors::BrandAmberBright };
+    ui::ObeliskPillButton tooltipToggleBtn { "?", ui::colors::BrandAmberBright };
+    ui::ObeliskPillButton advDrawerBtn { "ADV", ui::colors::BrandAmberBright };
+
+    // Twin VUs & Light Oscilloscope
     ui::AnalogVuMeter inputVu { "INPUT" };
     ui::AnalogVuMeter outputVu { "OUTPUT" };
     OscilloscopeDisplay oscilloscope;
@@ -66,16 +84,16 @@ private:
     ui::ObeliskKnob outputKnob;
 
     // Bottom Footer Controls
-    ui::ObeliskPillButton autoOffBtn { "OFF", ui::colors::DeepTeal };
-    ui::ObeliskPillButton autoWriteBtn { "WRITE", ui::colors::AlertCrimson };
-    ui::ObeliskPillButton autoReadBtn { "READ", ui::colors::DeepTeal };
+    ui::ObeliskPillButton autoOffBtn { "OFF", ui::colors::ModuleSurface };
+    ui::ObeliskPillButton autoWriteBtn { "WRITE", ui::colors::ClipRed };
+    ui::ObeliskPillButton autoReadBtn { "READ", ui::colors::BrandAmber };
 
-    ui::ObeliskPillButton dirBothBtn { "BOTH", ui::colors::RoyalGold };
-    ui::ObeliskPillButton dirBoostBtn { "BOOST", ui::colors::ImperialEmerald };
-    ui::ObeliskPillButton dirCutBtn { "CUT", ui::colors::CutCopper };
+    ui::ObeliskPillButton dirBothBtn { "BOTH", ui::colors::BrandAmber };
+    ui::ObeliskPillButton dirBoostBtn { "BOOST", ui::colors::BrandAmber };
+    ui::ObeliskPillButton dirCutBtn { "CUT", ui::colors::FloorTerracotta };
 
-    ui::ObeliskPillButton scFollowBtn { "FOLLOW", ui::colors::DeepTeal };
-    ui::ObeliskPillButton scDuckBtn { "DUCK", ui::colors::CutCopper };
+    ui::ObeliskPillButton scFollowBtn { "FOLLOW", ui::colors::BrandAmber };
+    ui::ObeliskPillButton scDuckBtn { "DUCK", ui::colors::FloorTerracotta };
 
     // Advanced Overlay Drawer
     AdvancedDrawer advancedDrawer;

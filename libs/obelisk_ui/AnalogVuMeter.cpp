@@ -11,7 +11,7 @@ AnalogVuMeter::AnalogVuMeter(juce::String meterLabel)
 
 float AnalogVuMeter::dbToNormalized(float db) noexcept
 {
-    // Non-linear classic VU mapping from -20 dB .. +3 dB (0 dB at ~74%)
+    // Classic non-linear VU scale from -20 dB .. +3 dB (0 dB at 74%)
     const float c = std::clamp(db, -22.0f, 3.0f);
     if (c <= -20.0f)
         return 0.0f;
@@ -36,127 +36,67 @@ void AnalogVuMeter::tickPhysics() noexcept
 
 void AnalogVuMeter::paint(juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced(2.0f);
-    const float w = bounds.getWidth();
-    const float h = bounds.getHeight();
-    if (w < 40.0f || h < 40.0f)
+    const auto bounds = getLocalBounds().toFloat().reduced(3.0f, 2.0f);
+    if (bounds.getWidth() < 40.0f || bounds.getHeight() < 40.0f)
         return;
 
-    const float archRise = h * 0.19f;
-    auto buildArchPath = [&](float inset) -> juce::Path
-    {
-        const auto b = bounds.reduced(inset);
-        const float x0 = b.getX();
-        const float x1 = b.getRight();
-        const float yTopSides = b.getY() + archRise;
-        const float yBottom = b.getBottom();
-        const float rCorner = 7.0f;
+    // 1. Minimalist rounded elevated hardware module card
+    drawElevatedCard(g, bounds, 10.0f, colors::CardElevated);
 
-        juce::Path p;
-        p.startNewSubPath(x0, yTopSides);
-        p.quadraticTo(b.getCentreX(), b.getY() - archRise * 0.60f, x1, yTopSides);
-        p.lineTo(x1, yBottom - rCorner);
-        p.quadraticTo(x1, yBottom, x1 - rCorner, yBottom);
-        p.lineTo(x0 + rCorner, yBottom);
-        p.quadraticTo(x0, yBottom, x0, yBottom - rCorner);
-        p.closeSubPath();
-        return p;
-    };
+    // 2. Inset light VU dial face
+    const auto faceBounds = bounds.reduced(11.0f, 10.0f);
+    juce::Path faceClip;
+    faceClip.addRoundedRectangle(faceBounds, 6.0f);
 
-    // 1. Multi-layered 2D cast drop shadow onto light aged cream faceplate
-    for (const auto& pass : { std::pair<float, float>{ 4.8f, 0.08f },
-                              std::pair<float, float>{ 3.0f, 0.16f },
-                              std::pair<float, float>{ 1.6f, 0.28f } })
-    {
-        g.setColour(juce::Colours::black.withAlpha(pass.second));
-        auto shadow = buildArchPath(0.0f);
-        shadow.applyTransform(juce::AffineTransform::translation(pass.first * 0.55f, pass.first));
-        g.fillPath(shadow);
-    }
-
-    // 2. Bold Outer Antique Brass Bevel Frame (~4.5 px thick with crisp dark bronze rim)
-    const auto outerPath = buildArchPath(0.0f);
-    {
-        juce::ColourGradient goldGrad(colors::BrassHighlight, bounds.getX(), bounds.getY(),
-                                      colors::AntiqueBrassDark, bounds.getRight(), bounds.getBottom(), false);
-        goldGrad.addColour(0.42, colors::RoyalGold);
-        goldGrad.addColour(0.75, colors::RoyalGoldDim);
-        g.setGradientFill(goldGrad);
-        g.fillPath(outerPath);
-
-        g.setColour(juce::Colour(0xff3E3012).withAlpha(0.90f));
-        g.strokePath(outerPath, juce::PathStrokeType(1.1f));
-    }
-
-    // 3. Thick Bold Matte Obsidian Recessed Bezel (~8.5 px frame matching mockup weight)
-    const auto obsidianBezel = buildArchPath(4.5f);
-    {
-        juce::ColourGradient bezGrad(juce::Colour(0xff1F1E1C), bounds.getCentreX(), bounds.getY(),
-                                     colors::ObsidianRecess, bounds.getCentreX(), bounds.getBottom(), false);
-        g.setGradientFill(bezGrad);
-        g.fillPath(obsidianBezel);
-
-        g.setColour(colors::BrassHighlight.withAlpha(0.55f));
-        g.strokePath(obsidianBezel, juce::PathStrokeType(0.9f));
-    }
-
-    // Subtle dark bezel inner lip highlight
-    const auto bezelInnerEdge = buildArchPath(11.8f);
-    g.setColour(juce::Colour(0xff3E3A32).withAlpha(0.70f));
-    g.strokePath(bezelInnerEdge, juce::PathStrokeType(0.8f));
-
-    // 4. Warm Aged Ivory Backlit Dial Face with Deep Recessed Inner Shadow
-    const float faceInset = 13.0f;
-    const auto facePath = buildArchPath(faceInset);
     {
         juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(facePath);
+        g.reduceClipRegion(faceClip);
 
-        const auto faceBounds = bounds.reduced(faceInset);
-        juce::ColourGradient ivoryBacklight(
-            colors::WarmIvoryLight,
-            faceBounds.getCentreX(), faceBounds.getCentreY() * 0.90f,
-            colors::WarmIvoryAged.darker(0.08f),
-            faceBounds.getX(), faceBounds.getY(), true);
-        g.setGradientFill(ivoryBacklight);
+        // Clean warm stone-ivory dial background with subtle warm bottom backlight glow
+        g.setColour(juce::Colour(0xffF3F2EC));
         g.fillRect(faceBounds);
 
-        // VU scale geometry (wide studio VU sweep matching approved mockup proportions)
+        juce::ColourGradient warmGlow(colors::BrandAmberBright.withAlpha(0.18f),
+                                      faceBounds.getCentreX(), faceBounds.getBottom(),
+                                      juce::Colours::transparentBlack,
+                                      faceBounds.getCentreX(), faceBounds.getY(), true);
+        g.setGradientFill(warmGlow);
+        g.fillRect(faceBounds);
+
+        // VU scale arc geometry (wide modern studio sweep)
         const float pivotX = faceBounds.getCentreX();
-        const float pivotY = faceBounds.getBottom() + faceBounds.getHeight() * 0.64f;
-        const float arcRadius = faceBounds.getHeight() * 1.24f;
-        const float minAngle = -0.82f; // -47.0 deg
-        const float maxAngle = 0.82f;  // +47.0 deg
+        const float pivotY = faceBounds.getBottom() + faceBounds.getHeight() * 0.52f;
+        const float arcRadius = faceBounds.getHeight() * 1.12f;
+        const float minAngle = -0.80f;
+        const float maxAngle = 0.80f;
         const float zeroNorm = dbToNormalized(0.0f);
         const float zeroAngle = minAngle + zeroNorm * (maxAngle - minAngle);
 
-        // Classic black scale arc (-20..0 dB)
+        // Primary arc (-20..0 dB) in Grafite Profundo
         juce::Path normalArc;
         normalArc.addCentredArc(pivotX, pivotY, arcRadius, arcRadius, 0.0f, minAngle, zeroAngle, true);
-        g.setColour(colors::Obsidian.withAlpha(0.90f));
-        g.strokePath(normalArc, juce::PathStrokeType(1.8f));
+        g.setColour(colors::TextPrimary);
+        g.strokePath(normalArc, juce::PathStrokeType(1.6f));
 
-        // Thick bold crimson overload bar (0..+3 dB, matching mockup)
-        const float redArcR = arcRadius - 2.0f;
+        // Overload arc (0..+3 dB) in Ambar Solar
+        const float redArcR = arcRadius - 1.5f;
         juce::Path redArc;
         redArc.addCentredArc(pivotX, pivotY, redArcR, redArcR, 0.0f, zeroAngle, maxAngle, true);
-        g.setColour(colors::AlertCrimson);
-        g.strokePath(redArc, juce::PathStrokeType(6.5f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+        g.setColour(colors::BrandAmber);
+        g.strokePath(redArc, juce::PathStrokeType(5.5f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
 
-        // Minor intermediate subdivisions
+        // Minor ticks
         for (float minorDb : { -9.0f, -8.0f, -6.0f, -4.0f, -2.0f })
         {
             const float a = minAngle + dbToNormalized(minorDb) * (maxAngle - minAngle);
             const float sinA = std::sin(a);
             const float cosA = -std::cos(a);
-            const float r0 = arcRadius;
-            const float r1 = arcRadius + 5.5f;
-            g.setColour(colors::Obsidian.withAlpha(0.75f));
-            g.drawLine(pivotX + sinA * r0, pivotY + cosA * r0,
-                       pivotX + sinA * r1, pivotY + cosA * r1, 1.1f);
+            g.setColour(colors::TextSecondary.withAlpha(0.75f));
+            g.drawLine(pivotX + sinA * arcRadius, pivotY + cosA * arcRadius,
+                       pivotX + sinA * (arcRadius + 5.0f), pivotY + cosA * (arcRadius + 5.0f), 1.0f);
         }
 
-        // Major Ticks & Proportional Bold dB Numerals
+        // Major ticks & Montserrat SemiBold numerals
         struct VuMark { float db; const char* text; };
         const VuMark marks[] = {
             { -20.0f, "-20" },
@@ -171,58 +111,56 @@ void AnalogVuMeter::paint(juce::Graphics& g)
             {   3.0f, "+3"  }
         };
 
-        const float numFontSize = std::clamp(faceBounds.getHeight() * 0.138f, 10.5f, 15.5f);
-        g.setFont(BrandFonts::instance().uiSemiBold(numFontSize));
+        g.setFont(BrandFonts::instance().labelSemiBold(12.2f));
         for (const auto& m : marks)
         {
             const float norm = dbToNormalized(m.db);
             const float a = minAngle + norm * (maxAngle - minAngle);
             const float sinA = std::sin(a);
             const float cosA = -std::cos(a);
-            const bool isRed = (m.db > 0.01f);
+            const bool isOver = (m.db > 0.01f);
 
-            const float r0 = isRed ? (arcRadius - 5.0f) : (arcRadius - 3.5f);
-            const float r1 = arcRadius + 8.0f;
-            g.setColour(isRed ? colors::AlertCrimson : colors::Obsidian.withAlpha(0.92f));
-            g.drawLine(pivotX + sinA * r0, pivotY + cosA * r0,
-                       pivotX + sinA * r1, pivotY + cosA * r1,
-                       1.75f);
+            g.setColour(isOver ? colors::BrandAmberDark : colors::TextPrimary);
+            g.drawLine(pivotX + sinA * (arcRadius - 3.5f), pivotY + cosA * (arcRadius - 3.5f),
+                       pivotX + sinA * (arcRadius + 7.5f), pivotY + cosA * (arcRadius + 7.5f),
+                       1.5f);
 
-            const float rText = arcRadius + std::clamp(faceBounds.getHeight() * 0.145f, 15.0f, 22.0f);
+            const float rText = arcRadius + 18.0f;
             const float tx = pivotX + sinA * rText;
             const float ty = pivotY + cosA * rText;
-            g.drawText(m.text, juce::Rectangle<float>(tx - 18.0f, ty - 9.0f, 36.0f, 18.0f),
+            g.setColour(colors::TextPrimary);
+            g.drawText(m.text, juce::Rectangle<float>(tx - 16.0f, ty - 8.0f, 32.0f, 16.0f),
                        juce::Justification::centred, false);
         }
 
-        // "dB" tucked cleanly below the "0" mark (classic studio VU layout)
+        // "dB" tucked below "0" mark
         {
-            const float rDb = arcRadius - std::clamp(faceBounds.getHeight() * 0.14f, 14.0f, 19.0f);
+            const float rDb = arcRadius - 14.0f;
             const float dbX = pivotX + std::sin(zeroAngle) * rDb;
             const float dbY = pivotY - std::cos(zeroAngle) * rDb;
-            g.setColour(colors::Obsidian.withAlpha(0.85f));
-            g.setFont(BrandFonts::instance().uiSemiBold(std::clamp(faceBounds.getHeight() * 0.115f, 9.5f, 13.0f)));
-            g.drawText("dB", juce::Rectangle<float>(dbX - 16.0f, dbY - 8.0f, 32.0f, 16.0f),
+            g.setColour(colors::TextSecondary);
+            g.setFont(BrandFonts::instance().labelSemiBold(10.5f));
+            g.drawText("dB", juce::Rectangle<float>(dbX - 14.0f, dbY - 7.0f, 28.0f, 14.0f),
                        juce::Justification::centred, false);
         }
 
-        // Bold Centered Meter Name ("INPUT" / "OUTPUT")
-        g.setColour(colors::Obsidian.withAlpha(0.92f));
-        g.setFont(BrandFonts::instance().uiSemiBold(std::clamp(faceBounds.getHeight() * 0.165f, 12.5f, 19.0f)));
+        // Meter Name ("INPUT" / "OUTPUT") in Urbanist Bold
+        g.setColour(colors::TextPrimary);
+        g.setFont(BrandFonts::instance().displayBold(16.0f));
         g.drawText(label,
-                   juce::Rectangle<float>(faceBounds.getX(), faceBounds.getY() + faceBounds.getHeight() * 0.61f,
+                   juce::Rectangle<float>(faceBounds.getX(), faceBounds.getY() + faceBounds.getHeight() * 0.62f,
                                           faceBounds.getWidth(), 22.0f),
                    juce::Justification::centred, false);
 
-        // Tapered Bold Needle with Soft Offset Cast Shadow
+        // Sleek tapered dark needle with soft shadow rising cleanly from bottom edge
         const float needleNorm = dbToNormalized(displayedDb);
         const float needleAngle = minAngle + needleNorm * (maxAngle - minAngle);
         const float nSin = std::sin(needleAngle);
         const float nCos = -std::cos(needleAngle);
         const float perpX = nCos;
         const float perpY = -nSin;
-        const float tipR = arcRadius + 9.0f;
-        const float baseR = faceBounds.getHeight() * 0.60f;
+        const float tipR = arcRadius + 8.5f;
+        const float baseR = faceBounds.getHeight() * 0.45f;
 
         auto makeNeedle = [&](float ox, float oy) -> juce::Path
         {
@@ -232,54 +170,23 @@ void AnalogVuMeter::paint(juce::Graphics& g)
             const float ty = pivotY + nCos * tipR + oy;
             juce::Path np;
             np.startNewSubPath(bx - perpX * 1.4f, by - perpY * 1.4f);
-            np.lineTo(tx - perpX * 0.55f, ty - perpY * 0.55f);
-            np.lineTo(tx + perpX * 0.55f, ty + perpY * 0.55f);
+            np.lineTo(tx - perpX * 0.45f, ty - perpY * 0.45f);
+            np.lineTo(tx + perpX * 0.45f, ty + perpY * 0.45f);
             np.lineTo(bx + perpX * 1.4f, by + perpY * 1.4f);
             np.closeSubPath();
             return np;
         };
 
-        g.setColour(juce::Colours::black.withAlpha(0.20f));
-        g.fillPath(makeNeedle(2.4f, 2.0f));
-        g.setColour(colors::Obsidian);
+        g.setColour(juce::Colours::black.withAlpha(0.12f));
+        g.fillPath(makeNeedle(2.0f, 1.8f));
+        g.setColour(colors::TextPrimary);
         g.fillPath(makeNeedle(0.0f, 0.0f));
 
-        // Wide Classic Matte-Obsidian Arched Pivot Hood at bottom center
-        const float hoodW = faceBounds.getWidth() * 0.34f;
-        const float hoodH = faceBounds.getHeight() * 0.17f;
-        juce::Path hood;
-        hood.startNewSubPath(pivotX - hoodW * 0.5f, faceBounds.getBottom() + 2.0f);
-        hood.quadraticTo(pivotX, faceBounds.getBottom() - hoodH * 1.65f,
-                         pivotX + hoodW * 0.5f, faceBounds.getBottom() + 2.0f);
-        hood.closeSubPath();
-
-        juce::ColourGradient hoodGrad(juce::Colour(0xff2B2A28), pivotX, faceBounds.getBottom() - hoodH,
-                                      colors::ObsidianRecess, pivotX, faceBounds.getBottom(), false);
-        g.setGradientFill(hoodGrad);
-        g.fillPath(hood);
-        g.setColour(juce::Colour(0xff4A453B).withAlpha(0.65f));
-        g.strokePath(hood, juce::PathStrokeType(1.0f));
-
-        // Soft feathered inner bezel shadow inside dial glass
-        g.setColour(juce::Colours::black.withAlpha(0.06f));
-        g.strokePath(facePath, juce::PathStrokeType(9.0f));
-        g.setColour(juce::Colours::black.withAlpha(0.14f));
-        g.strokePath(facePath, juce::PathStrokeType(5.0f));
-        g.setColour(juce::Colours::black.withAlpha(0.32f));
-        g.strokePath(facePath, juce::PathStrokeType(2.2f));
-
-        // Subtle diagonal glass reflection
-        juce::Path sheen;
-        sheen.startNewSubPath(faceBounds.getX(), faceBounds.getY());
-        sheen.lineTo(faceBounds.getX() + faceBounds.getWidth() * 0.58f, faceBounds.getY());
-        sheen.lineTo(faceBounds.getX() + faceBounds.getWidth() * 0.24f, faceBounds.getBottom());
-        sheen.lineTo(faceBounds.getX(), faceBounds.getBottom());
-        sheen.closeSubPath();
-
-        juce::ColourGradient glassGrad(juce::Colours::white.withAlpha(0.16f), faceBounds.getX(), faceBounds.getY(),
-                                       juce::Colours::white.withAlpha(0.0f), faceBounds.getCentreX(), faceBounds.getBottom(), false);
-        g.setGradientFill(glassGrad);
-        g.fillPath(sheen);
+        // Subtle inner recess shadow along top/edges of glass
+        g.setColour(juce::Colours::black.withAlpha(0.08f));
+        g.strokePath(faceClip, juce::PathStrokeType(3.0f));
+        g.setColour(colors::BorderTrack);
+        g.strokePath(faceClip, juce::PathStrokeType(1.0f));
     }
 }
 } // namespace obelisk::ui

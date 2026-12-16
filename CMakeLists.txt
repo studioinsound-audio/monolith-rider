@@ -12,9 +12,10 @@ add_subdirectory(third_party/JUCE)
 juce_add_binary_data(ObeliskFonts
     NAMESPACE ObeliskFonts
     SOURCES
-        libs/obelisk_ui/assets/fonts/Chonburi-Regular.ttf
-        libs/obelisk_ui/assets/fonts/ZenTokyoZoo-Regular.ttf
-        libs/obelisk_ui/assets/fonts/Jost-Regular.ttf
+        libs/obelisk_ui/assets/fonts/Urbanist-Bold.ttf
+        libs/obelisk_ui/assets/fonts/Urbanist-SemiBold.ttf
+        libs/obelisk_ui/assets/fonts/Montserrat-SemiBold.ttf
+        libs/obelisk_ui/assets/fonts/Poppins-Medium.ttf
         libs/obelisk_ui/assets/fonts/Poppins-SemiBold.ttf
         libs/obelisk_ui/assets/insound_logo.svg
 )
