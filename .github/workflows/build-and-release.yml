@@ -25,7 +25,7 @@ jobs:
             os: windows-2022
             artifact: MONOLITH-RIDER-Windows-x64-VST3
           - name: macOS-Universal
-            os: macos-15
+            os: macos-latest
             artifact: MONOLITH-RIDER-macOS-Universal-AU-VST3
           - name: Linux-x64
             os: ubuntu-24.04
@@ -88,7 +88,7 @@ jobs:
 
       # --- macOS (Universal arm64 + x86_64 AU & VST3) ---
       - name: Configure & Build (macOS)
-        if: matrix.os == 'macos-15'
+        if: matrix.os == 'macos-latest'
         run: |
           cmake -B build -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=Release \
@@ -97,11 +97,11 @@ jobs:
           cmake --build build --target MonolithRiderTests MonolithRiderUiSmokeTest MonolithRider_VST3 MonolithRider_AU --parallel
 
       - name: Run Tests (macOS)
-        if: matrix.os == 'macos-15'
+        if: matrix.os == 'macos-latest'
         run: ctest --test-dir build --output-on-failure
 
       - name: Ad-hoc Sign & Package (macOS)
-        if: matrix.os == 'macos-15'
+        if: matrix.os == 'macos-latest'
         run: |
           mkdir -p dist
           VST3_PATH=$(find build/MonolithRider_artefacts -type d -name "MONOLITH RIDER.vst3" | head -n 1)
