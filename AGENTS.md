@@ -1,13 +1,19 @@
 # InSound audio — Engineering & Brand Standards
 
-Always-on workspace rules for all **InSound audio** plugins (**MONOLITH** family: `MONOLITH RIDER`, `MONOLITH EQ`, `MONOLITH COMP`, etc.).
+Always-on workspace rules for all **InSound audio** plugins across the **4 official product lines**:
+- **`MONOLITH`** — Surgical, transparent, clean processing (vocal/gain riders, digital EQs, transparent limiters, utilities). Signature accent: `#F5B400` Âmbar Solar.
+- **`MAGMA`** — Warmth, harmonic saturation, tape/tube drive, and distortion.
+- **`BASALT`** — Classic hardware emulations, analog character, colored compressors and EQs.
+- **`AETHER`** — Ambience, reverbs, delays, spatial modulation, and depth.
+
+All 4 lines share the **InSound audio** industrial-light design architecture, embedded typography, `1040×585` proportional vector scaling, multi-language system (`InSoundAudio/MonolithSettings.settings`, EN default + PT-BR, ES, ZH-CN, JA), `⚙` settings/bug-report menu, and the **5 OBELISK DSP Engineering Pillars**. When creating a new product line (`MAGMA`, `BASALT`, `AETHER`), preserve the **75% Neutrals / 15% Dark / 10% Accent** discipline while customizing the 10% family accent color.
 
 ---
 
 ## 1. Brand & Visual Identity (`libs/obelisk_ui/`)
 
 - **Brand Name:** `InSound audio` — official embedded vector mark (`libs/obelisk_ui/assets/insound_logo.svg`, sourced from `logo.svg` via JUCE `BinaryData`), letters in Grafite Profundo (`#1E2024`) with waveform pulse accent in Ocre Queimado (`#C98A00`).
-- **Plugin Family:** `MONOLITH <TYPE>` (e.g., `MONOLITH RIDER`), always ALL CAPS, centered in the `#F5B400` Âmbar Solar header bar, balanced by the centered `InSound audio` mark in the footer.
+- **Plugin Naming:** `<LINE> <TYPE>` (e.g., `MONOLITH RIDER`, `MAGMA DRIVE`, `BASALT COMP`, `AETHER VERB`), always ALL CAPS, centered in the 10% family-accent header bar, balanced by the centered `InSound audio` mark in the footer.
 - **Typography:** Embedded Google Fonts (`Urbanist-Bold` & `Urbanist-SemiBold` for display titles/headers; `Montserrat-SemiBold` for uppercase control labels, buttons & VU scale; `Poppins-Medium` & `Poppins-SemiBold` for numeric readouts & tooltips).
 - **Official Minimalist Industrial Light Palette (75% Neutrals / 15% Dark / 10% Brand Amber):**
   - `#F4F3EF` — Off-White Quente (base plugin chassis)
@@ -44,11 +50,11 @@ Always-on workspace rules for all **InSound audio** plugins (**MONOLITH** family
   - Never commit API keys, secrets, local user paths, or copyrighted third-party manuals/binaries.
 
 ### Pillar 4 — Separation of Responsibilities ("Gavetas")
-Prevent context drift ("Lost in the Middle") by enforcing strict folder boundaries across every `MONOLITH` plugin:
+Prevent context drift ("Lost in the Middle") by enforcing strict folder boundaries across every **InSound audio** plugin:
 - `src/dsp/` — Pure C++ DSP engine & business logic (no `juce_gui_basics` or UI includes; runs headless).
 - `src/state/` — Parameters (`APVTS`), A/B state, presets, and DAW automation bridge.
 - `src/ui/` — Plugin-specific UI views, meters, oscilloscope, and layout wiring.
-- `libs/obelisk_ui/` — Shared OBELISK DSP theme, palette, embedded fonts, LookAndFeel, VUs, knobs, and fader reused across all `MONOLITH` plugins.
+- `libs/obelisk_ui/` — Shared InSound audio / OBELISK DSP theme, palette, embedded fonts, LookAndFeel, VUs, knobs, and fader reused across all 4 plugin lines (`MONOLITH`, `MAGMA`, `BASALT`, `AETHER`).
 - `tests/` — Automated integration tests.
 - **Change discipline:** Never mix refactoring and bug fixing in the same change or commit.
 
