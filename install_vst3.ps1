@@ -1,11 +1,13 @@
 $ErrorActionPreference = "Stop"
 
-$sourceVst3 = Join-Path $PSScriptRoot "build\MonolithRider_artefacts\Release\VST3\MONOLITH RIDER.vst3"
+$buildVst3 = Join-Path $PSScriptRoot "build\MonolithRider_artefacts\Release\VST3\MONOLITH RIDER.vst3"
+$distVst3  = Join-Path $PSScriptRoot "dist\MONOLITH RIDER.vst3"
+$sourceVst3 = if (Test-Path $buildVst3) { $buildVst3 } else { $distVst3 }
 $destRoot   = "C:\Program Files\Common Files\VST3"
 $destVst3   = Join-Path $destRoot "MONOLITH RIDER.vst3"
 
 if (-not (Test-Path $sourceVst3)) {
-    Write-Error "Build VST3 nao encontrado em: $sourceVst3"
+    Write-Error "Build VST3 nao encontrado em $buildVst3 nem em $distVst3."
     exit 1
 }
 
