@@ -1,23 +1,28 @@
-# OBELISK DSP — Engineering & Brand Standards
+# InSound audio — Engineering & Brand Standards
 
-Always-on workspace rules for all **OBELISK DSP** plugins (**MONOLITH** family: `MONOLITH RIDER`, `MONOLITH EQ`, `MONOLITH COMP`, etc.).
+Always-on workspace rules for all **InSound audio** plugins (**MONOLITH** family: `MONOLITH RIDER`, `MONOLITH EQ`, `MONOLITH COMP`, etc.).
 
 ---
 
 ## 1. Brand & Visual Identity (`libs/obelisk_ui/`)
 
-- **Brand Name:** `OBELISK DSP` — always ALL CAPS, symmetrical layout.
-  - `OBELISK`: Google Font **Chonburi** (`.ttf` embedded via JUCE `BinaryData`).
-  - `DSP`: Google Font **Zen Tokyo Zoo** (`.ttf` embedded via JUCE `BinaryData`).
-- **Plugin Family:** `MONOLITH <TYPE>` (e.g., `MONOLITH RIDER`), always ALL CAPS, centered in the top stepped Art Déco crest, vertically mirrored by the centered `OBELISK DSP` crest at the bottom.
-- **Official 5-Color Palette:**
-  - `#0D0D0D` — Matte Obsidian Noir (main chassis, recesses, shadows)
-  - `#1F5F5B` — Deep Art Déco Teal / Jade (oscilloscope tint, secondary active states)
-  - `#046307` — Imperial Emerald (active boost curve, `RIDE` LED, upward fader glow)
-  - `#D4AF37` — Royal Antique Brass Gold (stepped frames, bezels, knob rings, `TARGET`, `AUTO LEARN`, titles)
-  - `#F5F0E1` — Warm Ivory Cream (backlit VU dial faces, crisp labels, dB readouts, fader groove)
-  - *(Harmonized deep crimson/copper reserved strictly for audio alerts: `WRITE`, `CLIP`, VU overload zone, and `CUT` curve.)*
-- **Pure 2D Vector Code Policy:** Zero PNGs and zero external SVGs in plugin UI. Draw all Art Déco 90-degree stepped frames, VUs, knobs, motorized faders, oscilloscope waveforms, and subtle procedural brushed-metal grain mathematically in JUCE C++ using exact mirrored coordinates (`x` / `width - x`, `y` / `height - y`).
+- **Brand Name:** `InSound audio` — official embedded vector mark (`libs/obelisk_ui/assets/insound_logo.svg`, sourced from `logo.svg` via JUCE `BinaryData`), letters in Grafite Profundo (`#1E2024`) with waveform pulse accent in Ocre Queimado (`#C98A00`).
+- **Plugin Family:** `MONOLITH <TYPE>` (e.g., `MONOLITH RIDER`), always ALL CAPS, centered in the `#F5B400` Âmbar Solar header bar, balanced by the centered `InSound audio` mark in the footer.
+- **Typography:** Embedded Google Fonts (`Urbanist-Bold` & `Urbanist-SemiBold` for display titles/headers; `Montserrat-SemiBold` for uppercase control labels, buttons & VU scale; `Poppins-Medium` & `Poppins-SemiBold` for numeric readouts & tooltips).
+- **Official Minimalist Industrial Light Palette (75% Neutrals / 15% Dark / 10% Brand Amber):**
+  - `#F4F3EF` — Off-White Quente (base plugin chassis)
+  - `#E7E5DF` / `#ECEAE4` — Cinza Pedra Claro (VU/Oscilloscope/Fader modules & numeric readout boxes)
+  - `#D0CDC4` — Cinza Médio Suave (borders, dividers, inactive knob tracks, dB ticks)
+  - `#FAF9F6` — Off-White Elevado (inactive buttons & matte knob caps)
+  - `#F5B400` — Âmbar Solar (top header bar, active toggle fills, active knob arcs, `TARGET` line, waveform, fader fill)
+  - `#FFCA28` — Amarelo Ouro Vivo (hover highlights, active `AUTO LEARN` dot)
+  - `#C98A00` — Ocre Queimado (fader track edge/shadow, `InSound audio` pulse accent)
+  - `#162B40` — Azul Petróleo Escuro (upper fader track contrast & `AUTO LEARN` pill background)
+  - `#1E2024` — Grafite Profundo (primary typography, knob/VU pointers, `InSound audio` lettering)
+  - `#686B73` — Cinza Ardósia (secondary labels: `MAX`, `PAUSE`, `MIN`, `dB`, `EAR WEIGHT`)
+  - `#D96B43` — Terracota / Coral Suave (`ACTIVITY FLOOR` threshold & cut accents)
+  - `#D9383A` — Vermelho Sinal (`CLIP` indicator & overload alerts)
+- **Pure 2D Vector & Proportional Scaling Policy:** Zero external raster PNGs in plugin UI. All UI elements live inside a fixed `1040 × 585` (16:9) virtual vector canvas scaled proportionally via a single `AffineTransform` on resize so proportions remain identical at every DAW window size.
 
 ---
 
