@@ -3,6 +3,7 @@
 #include "../PluginProcessor.h"
 #include "obelisk_ui/ObeliskLookAndFeel.h"
 #include "obelisk_ui/ObeliskTheme.h"
+#include "state/Localization.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 
@@ -22,6 +23,7 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     void syncChoiceButtons();
+    void applyLanguage(state::Language lang);
 
     std::function<void()> onCloseRequested;
 
@@ -43,6 +45,7 @@ private:
     ui::ObeliskPillButton listenDetBtn { "DETECTOR", ui::colors::RoyalGold };
     ui::ObeliskPillButton listenScBtn { "SIDECHAIN", ui::colors::RoyalGold };
     ui::ObeliskPillButton closeBtn { "X", ui::colors::RoyalGold };
+    state::Language currentLanguage = state::Language::English;
 
     void setChoiceParam(const char* paramId, int idx);
 };

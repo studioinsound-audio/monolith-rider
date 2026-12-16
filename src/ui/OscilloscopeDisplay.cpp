@@ -20,8 +20,7 @@ OscilloscopeDisplay::OscilloscopeDisplay(MonolithRiderAudioProcessor& proc)
 
     outModeButton.setToggleState(true, juce::dontSendNotification);
     diffModeButton.setToggleState(false, juce::dontSendNotification);
-    outModeButton.setTooltip("OUT: Exibe a forma de onda de saida nivelada.");
-    diffModeButton.setTooltip("DIFF: Destaca as curvas de Boost e Cut aplicadas pelo Rider.");
+    applyLanguage(state::Language::English);
 
     outModeButton.onClick = [this]
     {
@@ -39,6 +38,12 @@ OscilloscopeDisplay::OscilloscopeDisplay(MonolithRiderAudioProcessor& proc)
     };
     addAndMakeVisible(outModeButton);
     addAndMakeVisible(diffModeButton);
+}
+
+void OscilloscopeDisplay::applyLanguage(state::Language lang)
+{
+    outModeButton.setTooltip(state::getText(state::TextId::TooltipScopeOut, lang));
+    diffModeButton.setTooltip(state::getText(state::TextId::TooltipScopeDiff, lang));
 }
 
 void OscilloscopeDisplay::pushFrames(const dsp::ScopeFrame* frames, int count) noexcept

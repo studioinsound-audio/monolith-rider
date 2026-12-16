@@ -5,6 +5,7 @@
 #include "obelisk_ui/ConsoleFader.h"
 #include "obelisk_ui/ObeliskLookAndFeel.h"
 #include "obelisk_ui/ObeliskTheme.h"
+#include "state/Localization.h"
 #include "ui/AdvancedDrawer.h"
 #include "ui/OscilloscopeDisplay.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -20,6 +21,7 @@ public:
     ~MonolithRiderAudioProcessorEditor() override;
 
     void resized() override;
+    void applyLanguage(state::Language lang, bool persistGlobal = false);
 
 private:
     class ContentCanvas : public juce::Component
@@ -41,6 +43,8 @@ private:
     void syncUiFromProcessorState();
     void setChoiceParameter(const char* paramId, int index);
     void openPresetMenu();
+    void openSettingsMenu(juce::Component* anchor = nullptr);
+    state::SystemInfoContext makeSystemInfoContext() const;
     void applyTooltipPreference();
 
     MonolithRiderAudioProcessor& processor;
@@ -64,6 +68,7 @@ private:
     ui::ObeliskPillButton liveModeBtn { "LIVE 0ms", ui::colors::BrandAmberBright };
     ui::ObeliskPillButton studioModeBtn { "STUDIO", ui::colors::BrandAmberBright };
     ui::ObeliskPillButton tooltipToggleBtn { "?", ui::colors::BrandAmberBright };
+    ui::ObeliskPillButton settingsMenuBtn { "", ui::colors::BrandAmberBright };
     ui::ObeliskPillButton advDrawerBtn { "ADV", ui::colors::BrandAmberBright };
 
     // Twin VUs & Light Oscilloscope
@@ -107,7 +112,9 @@ private:
     juce::Rectangle<float> rideLedBounds;
     juce::Rectangle<float> idleLedBounds;
     juce::Rectangle<float> scLedBounds;
+    juce::Rectangle<float> footerLogoBounds;
 
+    state::Language activeLanguage = state::Language::English;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MonolithRiderAudioProcessorEditor)

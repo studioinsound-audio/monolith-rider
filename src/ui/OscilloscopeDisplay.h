@@ -3,6 +3,7 @@
 #include "../PluginProcessor.h"
 #include "obelisk_ui/ObeliskLookAndFeel.h"
 #include "obelisk_ui/ObeliskTheme.h"
+#include "state/Localization.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
 
@@ -20,6 +21,7 @@ public:
 
     void pushFrames(const dsp::ScopeFrame* frames, int count) noexcept;
     void tickVisuals() noexcept;
+    void applyLanguage(state::Language lang);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
