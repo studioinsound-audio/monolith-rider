@@ -1,10 +1,10 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include "../libs/obelisk_ui/AnalogVuMeter.h"
-#include "../libs/obelisk_ui/ConsoleFader.h"
-#include "../libs/obelisk_ui/ObeliskLookAndFeel.h"
-#include "../libs/obelisk_ui/ObeliskTheme.h"
+#include "obelisk_ui/AnalogVuMeter.h"
+#include "obelisk_ui/ConsoleFader.h"
+#include "obelisk_ui/ObeliskLookAndFeel.h"
+#include "obelisk_ui/ObeliskTheme.h"
 #include "ui/AdvancedDrawer.h"
 #include "ui/OscilloscopeDisplay.h"
 #include <juce_gui_basics/juce_gui_basics.h>
