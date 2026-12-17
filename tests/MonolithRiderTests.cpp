@@ -736,6 +736,7 @@ void testLocalizationPreferencesAndBugReportBuilder()
 int main()
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+    std::cout << std::unitbuf;
 
     testSanitizationAndHostFuzzing();
     testCoreLevelingConvergesTowardTarget();
