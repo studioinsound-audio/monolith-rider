@@ -116,11 +116,12 @@ void MonolithRiderAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     for (int ch = numMainCh; ch < getTotalNumOutputChannels(); ++ch)
         buffer.clear(ch, 0, numSamples);
 
+    juce::AudioBuffer<float> scBus;
     const float* const* scPtrs = nullptr;
     int numScCh = 0;
     if (getBusCount(true) > 1 && getBus(true, 1)->isEnabled())
     {
-        auto scBus = getBusBuffer(buffer, true, 1);
+        scBus = getBusBuffer(buffer, true, 1);
         if (scBus.getNumChannels() > 0 && scBus.getNumSamples() == numSamples)
         {
             scPtrs = scBus.getArrayOfReadPointers();
